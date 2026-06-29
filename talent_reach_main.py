@@ -1,0 +1,1762 @@
+from runtime_paths import configure_tcl_tk_paths
+
+configure_tcl_tk_paths()
+
+import tkinter as tk
+from tkinter import ttk, messagebox, filedialog
+from PIL import Image, ImageTk
+import os
+import threading
+import time
+import shutil
+
+from fb_engine import (
+    start_facebook_posting,
+    stop_facebook_posting
+)
+
+# =========================
+# MAIN WINDOW
+# =========================
+root = tk.Tk()
+
+root.title("Talent Reach")
+
+root.geometry("1700x950")
+
+root.configure(bg="#f0f2f5")
+
+# =========================
+# GLOBAL VARIABLES
+# =========================
+selected_poster = None
+selected_frame = None
+preview_photo = None
+posting_running = False
+
+poster_images = []
+
+# =========================
+# SETTINGS FUNCTIONS
+# =========================
+def load_settings():
+
+    settings = {}
+
+    if not os.path.exists("settings.py"):
+        return settings
+
+    with open("settings.py", "r") as file:
+
+        lines = file.readlines()
+
+    for line in lines:
+
+        if "=" in line and not line.strip().startswith("#"):
+
+            parts = line.split("=")
+
+            if len(parts) >= 2:
+
+                key = parts[0].strip()
+
+                value = parts[1].strip()
+
+                settings[key] = value
+
+    return settings
+
+# =========================
+# SAVE SETTINGS
+# =========================
+def save_settings(
+
+    batch_size,
+    wait_batches,
+    cooldown_hours,
+    max_scrolls,
+    post_wait,
+    image_wait,
+    popup_wait,
+    group_wait
+
+):
+
+    settings_content = f'''# =========================
+# FACEBOOK AUTOMATION SETTINGS
+# =========================
+
+# =========================
+# BATCH SETTINGS
+# =========================
+
+BATCH_SIZE = {batch_size}
+
+WAIT_BETWEEN_BATCHES = {wait_batches}
+
+# =========================
+# GROUP SETTINGS
+# =========================
+
+GROUP_COOLDOWN_HOURS = {cooldown_hours}
+
+MAX_SCROLLS = {max_scrolls}
+
+# =========================
+# POST SETTINGS
+# =========================
+
+POST_SUCCESS_WAIT = {post_wait}
+
+IMAGE_UPLOAD_WAIT = {image_wait}
+
+POPUP_WAIT = {popup_wait}
+
+GROUP_LOAD_WAIT = {group_wait}
+
+# =========================
+# BROWSER SETTINGS
+# =========================
+
+KEEP_TABS_OPEN = True
+
+# =========================
+# SAFETY SETTINGS
+# =========================
+
+ENABLE_RANDOM_DELAYS = False
+
+RANDOM_DELAY_MIN = 2
+
+RANDOM_DELAY_MAX = 5
+'''
+
+    with open("settings.py", "w") as file:
+
+        file.write(settings_content)
+
+# =========================
+# SETTINGS WINDOW
+# =========================
+def open_settings_window():
+
+    settings = load_settings()
+
+    settings_window = tk.Toplevel(root)
+
+    settings_window.title("Automation Settings")
+
+    settings_window.geometry("500x650")
+
+    settings_window.configure(bg="#ffffff")
+
+    title = tk.Label(
+
+        settings_window,
+
+        text="Automation Settings",
+
+        font=("Arial", 18, "bold"),
+
+        bg="#ffffff"
+
+    )
+
+    title.pack(pady=20)
+
+    form_frame = tk.Frame(
+        settings_window,
+        bg="#ffffff"
+    )
+
+    form_frame.pack(pady=10)
+
+    fields = [
+
+        ("Batch Size", "BATCH_SIZE"),
+
+        ("Wait Between Batches", "WAIT_BETWEEN_BATCHES"),
+
+        ("Cooldown Hours", "GROUP_COOLDOWN_HOURS"),
+
+        ("Max Scroll Attempts", "MAX_SCROLLS"),
+
+        ("Post Success Wait", "POST_SUCCESS_WAIT"),
+
+        ("Image Upload Wait", "IMAGE_UPLOAD_WAIT"),
+
+        ("Popup Wait", "POPUP_WAIT"),
+
+        ("Group Load Wait", "GROUP_LOAD_WAIT")
+
+    ]
+
+    entries = {}
+
+    for label_text, key in fields:
+
+        row = tk.Frame(
+            form_frame,
+            bg="#ffffff"
+        )
+
+        row.pack(
+            fill="x",
+            pady=10,
+            padx=20
+        )
+
+        label = tk.Label(
+
+            row,
+
+            text=label_text,
+
+            width=25,
+
+            anchor="w",
+
+            font=("Arial", 11),
+
+            bg="#ffffff"
+
+        )
+
+        label.pack(side="left")
+
+        entry = tk.Entry(
+            row,
+            width=15,
+            font=("Arial", 11)
+        )
+
+        entry.pack(side="left")
+
+        entry.insert(
+            0,
+            settings.get(key, "")
+        )
+
+        entries[key] = entry
+
+    # =========================
+    # SAVE BUTTON
+    # =========================
+    def save_all_settings():
+
+        try:
+
+            numeric_settings = {}
+
+            for key, entry in entries.items():
+
+                value = entry.get().strip()
+
+                if not value.isdigit():
+
+                    raise ValueError(
+                        f"{key} must be a whole number."
+                    )
+
+                numeric_settings[key] = int(value)
+
+            save_settings(
+
+                numeric_settings["BATCH_SIZE"],
+
+                numeric_settings["WAIT_BETWEEN_BATCHES"],
+
+                numeric_settings["GROUP_COOLDOWN_HOURS"],
+
+                numeric_settings["MAX_SCROLLS"],
+
+                numeric_settings["POST_SUCCESS_WAIT"],
+
+                numeric_settings["IMAGE_UPLOAD_WAIT"],
+
+                numeric_settings["POPUP_WAIT"],
+
+                numeric_settings["GROUP_LOAD_WAIT"]
+
+            )
+
+            messagebox.showinfo(
+
+                "Success",
+
+                "Settings saved successfully."
+
+            )
+
+            settings_window.destroy()
+
+            log_message(
+                "Settings updated."
+            )
+
+        except Exception as e:
+
+            messagebox.showerror(
+                "Error",
+                str(e)
+            )
+
+    save_button = tk.Button(
+
+        settings_window,
+
+        text="SAVE SETTINGS",
+
+        bg="#1877f2",
+        fg="white",
+
+        font=("Arial", 12, "bold"),
+
+        width=20,
+        height=2,
+
+        command=save_all_settings
+    )
+
+    save_button.pack(pady=30)
+
+# =========================
+# LEFT PANEL
+# =========================
+left_frame = tk.Frame(
+    root,
+    bg="#ffffff",
+    width=420
+)
+
+left_frame.pack(
+    side="left",
+    fill="y",
+    padx=10,
+    pady=10
+)
+
+# =========================
+# CENTER PANEL
+# =========================
+center_frame = tk.Frame(
+    root,
+    bg="#ffffff"
+)
+
+center_frame.pack(
+    side="left",
+    fill="both",
+    expand=True,
+    padx=5,
+    pady=10
+)
+
+# =========================
+# TITLE
+# =========================
+title_label = tk.Label(
+    left_frame,
+    text="Talent Reach",
+    font=("Arial", 20, "bold"),
+    bg="#ffffff"
+)
+
+title_label.pack(pady=15)
+
+subtitle_label = tk.Label(
+    left_frame,
+    text="Social Hiring Campaign Manager\nVersion 1.0",
+    font=("Arial", 10),
+    fg="#666666",
+    bg="#ffffff"
+)
+
+subtitle_label.pack(pady=(0, 10))
+
+# =========================
+# POST TYPE ROW
+# =========================
+post_type_row = tk.Frame(
+    left_frame,
+    bg="#ffffff"
+)
+
+post_type_row.pack(
+    fill="x",
+    padx=20,
+    pady=(10, 0)
+)
+
+# =========================
+# POST TYPE LABEL
+# =========================
+post_type_label = tk.Label(
+    post_type_row,
+    text="Select Post Type",
+    font=("Arial", 12, "bold"),
+    bg="#ffffff"
+)
+
+post_type_label.pack(side="left")
+
+# =========================
+# SETTINGS BUTTON
+# =========================
+settings_button = tk.Button(
+
+    post_type_row,
+
+    text="⚙ SETTINGS",
+
+    bg="#444444",
+    fg="white",
+
+    font=("Arial", 9, "bold"),
+
+    command=open_settings_window
+)
+
+settings_button.pack(
+    side="right"
+)
+# =========================
+# ABOUT WINDOW
+# =========================
+def show_about():
+
+    messagebox.showinfo(
+
+        "About Talent Reach",
+
+        "Talent Reach\n\n"
+        "Social Hiring Campaign Manager\n\n"
+        "Version 1.0\n\n"
+        "Developed by Parth Solanki"
+
+    )
+
+about_button = tk.Button(
+
+    post_type_row,
+
+    text="ABOUT",
+
+    bg="#555555",
+    fg="white",
+
+    font=("Arial", 9, "bold"),
+
+    command=show_about
+)
+
+about_button.pack(
+    side="right",
+    padx=(0, 5)
+)
+
+# =========================
+# POST TYPE DROPDOWN
+# =========================
+post_type = ttk.Combobox(
+    left_frame,
+    values=[
+        "Writeup Only",
+        "Image + Caption"
+    ],
+    state="readonly",
+    width=35
+)
+
+post_type.set("Image + Caption")
+
+post_type.pack(
+    padx=20,
+    pady=10
+)
+
+# =========================
+# WRITEUP BOX
+# =========================
+writeup_label = tk.Label(
+    left_frame,
+    text="Writeup / Caption",
+    font=("Arial", 12, "bold"),
+    bg="#ffffff"
+)
+
+writeup_label.pack(
+    anchor="w",
+    padx=20,
+    pady=(20, 0)
+)
+
+writeup_text = tk.Text(
+    left_frame,
+    height=7,
+    width=45,
+    font=("Arial", 11),
+    wrap="word"
+)
+
+writeup_frame = tk.Frame(
+    left_frame,
+    bg="#ffffff"
+)
+
+writeup_frame.pack(
+    padx=20,
+    pady=10
+)
+
+writeup_scroll = tk.Scrollbar(
+    writeup_frame
+)
+
+writeup_scroll.pack(
+    side="right",
+    fill="y"
+)
+
+writeup_text = tk.Text(
+    writeup_frame,
+    height=7,
+    width=45,
+    font=("Arial", 11),
+    wrap="word",
+    yscrollcommand=writeup_scroll.set
+)
+
+writeup_text.pack(
+    side="left"
+)
+
+writeup_scroll.config(
+    command=writeup_text.yview
+)
+
+writeup_text.insert(
+    "1.0",
+    """Hiring Alert – Ahmedabad
+
+Freshers can apply
+Immediate joining
+
+DM or WhatsApp: 6354152448
+
+#AhmedabadJobs #HiringNow"""
+)
+
+# =========================
+# SELECTED POSTER LABEL
+# =========================
+selected_poster_label = tk.Label(
+    left_frame,
+    text="No poster selected",
+    font=("Arial", 10, "bold"),
+    bg="#ffffff",
+    fg="green"
+)
+
+selected_poster_label.pack(pady=10)
+
+# =========================
+# GROUP COUNT LABEL
+# =========================
+group_count_label = tk.Label(
+    left_frame,
+    text="Total Groups: 0",
+    font=("Arial", 10, "bold"),
+    bg="#ffffff",
+    fg="#1877f2"
+)
+
+group_count_label.pack(pady=(5, 10))
+
+
+
+# =========================
+# GROUP LABEL
+# =========================
+group_label = tk.Label(
+    left_frame,
+    text="Facebook Group Link",
+    font=("Arial", 12, "bold"),
+    bg="#ffffff"
+)
+
+group_label.pack(
+    anchor="w",
+    padx=20,
+    pady=(10, 0)
+)
+
+# =========================
+# GROUP INPUT FRAME
+# =========================
+group_input_frame = tk.Frame(
+    left_frame,
+    bg="#ffffff"
+)
+
+group_input_frame.pack(
+    padx=20,
+    pady=10,
+    fill="x"
+)
+
+# =========================
+# GROUP ENTRY
+# =========================
+group_entry = tk.Entry(
+    group_input_frame,
+    width=28,
+    font=("Arial", 11)
+)
+
+group_entry.pack(
+    side="left",
+    padx=(0, 10)
+)
+
+# =========================
+# GROUP MANAGER WINDOW
+# =========================
+def open_group_manager():
+
+    manager_window = tk.Toplevel(root)
+
+    manager_window.title("Group Manager")
+
+    manager_window.geometry("900x600")
+
+    manager_window.configure(bg="#ffffff")
+
+    # SEARCH LABEL
+    search_label = tk.Label(
+        manager_window,
+        text="Search Group",
+        font=("Arial", 12, "bold"),
+        bg="#ffffff"
+    )
+
+    search_label.pack(
+        anchor="w",
+        padx=20,
+        pady=(20, 5)
+    )
+
+    # SEARCH ENTRY
+    search_entry = tk.Entry(
+        manager_window,
+        font=("Arial", 11),
+        width=60
+    )
+
+    search_entry.pack(
+        padx=20,
+        pady=(0, 10)
+    )
+
+    # LIST FRAME
+    list_frame = tk.Frame(
+        manager_window,
+        bg="#ffffff"
+    )
+
+    list_frame.pack(
+        fill="both",
+        expand=True,
+        padx=20,
+        pady=10
+    )
+
+    # SCROLLBAR
+    scrollbar = tk.Scrollbar(list_frame)
+
+    scrollbar.pack(
+        side="right",
+        fill="y"
+    )
+
+    # LISTBOX
+    group_listbox = tk.Listbox(
+
+        list_frame,
+
+        font=("Arial", 11),
+
+        selectbackground="#1877f2",
+
+        selectforeground="white",
+
+        width=120,
+        height=25,
+
+        yscrollcommand=scrollbar.set
+    )
+
+    group_listbox.pack(
+        side="left",
+        fill="both",
+        expand=True
+    )
+
+    scrollbar.config(
+        command=group_listbox.yview
+    )
+
+    # LOAD GROUPS
+    def load_groups(filter_text=""):
+
+        group_listbox.delete(0, tk.END)
+
+        if not os.path.exists("groups.txt"):
+            return
+
+        with open("groups.txt", "r") as file:
+
+            groups = [
+
+                line.strip()
+                for line in file.readlines()
+                if line.strip()
+            ]
+
+        for group in groups:
+
+            if filter_text.lower() in group.lower():
+
+                group_listbox.insert(
+                    tk.END,
+                    group
+                )
+
+    # SEARCH
+    def search_groups(event=None):
+
+        search_text = search_entry.get().strip()
+
+        load_groups(search_text)
+
+    # DELETE GROUP
+    def delete_selected_group():
+
+        selected = group_listbox.curselection()
+
+        if not selected:
+
+            messagebox.showerror(
+                "Error",
+                "Please select a group."
+            )
+
+            return
+
+        group_link = group_listbox.get(
+            selected[0]
+        )
+
+        confirm = messagebox.askyesno(
+
+            "Delete Group",
+
+            f"Are you sure you want to delete:\n\n{group_link}"
+        )
+
+        if not confirm:
+            return
+
+        with open("groups.txt", "r") as file:
+
+            groups = [
+
+                line.strip()
+                for line in file.readlines()
+                if line.strip()
+            ]
+
+        groups = [
+            g for g in groups
+            if g != group_link
+        ]
+
+        with open("groups.txt", "w") as file:
+
+            for group in groups:
+
+                file.write(group + "\n")
+
+        load_groups()
+
+        update_group_count()
+
+        log_message(
+            f"Deleted group: {group_link}"
+        )
+
+    # BUTTON FRAME
+    button_frame = tk.Frame(
+        manager_window,
+        bg="#ffffff"
+    )
+
+    button_frame.pack(
+        pady=15
+    )
+
+    # DELETE BUTTON
+    delete_button = tk.Button(
+
+        button_frame,
+
+        text="DELETE SELECTED",
+
+        bg="#ff4d4d",
+        fg="white",
+
+        font=("Arial", 10, "bold"),
+
+        width=20,
+
+        command=delete_selected_group
+    )
+
+    delete_button.pack(
+        side="left",
+        padx=10
+    )
+
+    # REFRESH BUTTON
+    refresh_button = tk.Button(
+
+        button_frame,
+
+        text="REFRESH",
+
+        bg="#1877f2",
+        fg="white",
+
+        font=("Arial", 10, "bold"),
+
+        width=15,
+
+        command=lambda: load_groups()
+    )
+
+    refresh_button.pack(
+        side="left",
+        padx=10
+    )
+
+    # SEARCH BIND
+    search_entry.bind(
+        "<KeyRelease>",
+        search_groups
+    )
+
+    # INITIAL LOAD
+    load_groups()
+
+# =========================
+# UPDATE GROUP COUNT
+# =========================
+# =========================
+# CLEAN DUPLICATE GROUPS
+# =========================
+def clean_duplicate_groups():
+
+    if not os.path.exists("groups.txt"):
+        return
+
+    with open("groups.txt", "r") as file:
+
+        groups = [
+
+            line.strip()
+            for line in file.readlines()
+            if line.strip()
+        ]
+
+    # Remove duplicates while keeping order
+    unique_groups = list(dict.fromkeys(groups))
+
+    with open("groups.txt", "w") as file:
+
+        for group in unique_groups:
+
+            file.write(group + "\n")
+
+    removed_count = len(groups) - len(unique_groups)
+
+    if removed_count > 0:
+
+        log_message(
+            f"Removed {removed_count} duplicate groups."
+        )
+
+def update_group_count():
+
+    if not os.path.exists("groups.txt"):
+
+        total_groups = 0
+
+    else:
+
+        with open("groups.txt", "r") as file:
+
+            groups = [
+
+                line.strip()
+                for line in file.readlines()
+                if line.strip()
+            ]
+
+        total_groups = len(groups)
+
+    group_count_label.config(
+        text=f"Total Groups: {total_groups}"
+    )
+
+# =========================
+# AUTO REFRESH GROUP COUNT
+# =========================
+def auto_refresh_group_count():
+
+    update_group_count()
+
+    root.after(
+        3000,
+        auto_refresh_group_count
+    )
+
+# =========================
+# ADD GROUP LINK
+# =========================
+def add_group_link():
+
+    group_link = group_entry.get().strip()
+
+    if not group_link:
+
+        messagebox.showerror(
+            "Error",
+            "Please enter a Facebook group link."
+        )
+
+        return
+
+    if "facebook.com/groups/" not in group_link:
+
+        messagebox.showerror(
+            "Error",
+            "Invalid Facebook group link."
+        )
+
+        return
+
+    if not os.path.exists("groups.txt"):
+
+        open("groups.txt", "w").close()
+
+    # Read existing groups
+    with open("groups.txt", "r") as file:
+
+        existing_groups = [
+
+            line.strip()
+            for line in file.readlines()
+            if line.strip()
+        ]
+
+    # Check duplicate
+    if group_link in existing_groups:
+
+        messagebox.showwarning(
+            "Duplicate Group",
+            "This group already exists."
+        )
+
+        log_message(
+            "Duplicate group skipped."
+        )
+
+        return
+
+    # Add group
+    with open("groups.txt", "a") as file:
+
+        file.write(group_link + "\n")
+
+    update_group_count()
+
+    log_message(
+        f"Added group: {group_link}"
+    )
+
+    group_entry.delete(0, tk.END)
+
+# =========================
+# ADD GROUP BUTTON
+# =========================
+add_group_button = tk.Button(
+
+    group_input_frame,
+
+    text="ADD GROUP",
+
+    bg="#28a745",
+    fg="white",
+
+    font=("Arial", 10, "bold"),
+
+    command=add_group_link
+)
+
+add_group_button.pack(
+    side="left"
+)
+
+# =========================
+# MANAGE GROUP BUTTON
+# =========================
+manage_group_button = tk.Button(
+
+    group_input_frame,
+
+    text="MANAGE",
+
+    bg="#1877f2",
+    fg="white",
+
+    font=("Arial", 10, "bold"),
+
+    command=open_group_manager
+)
+
+manage_group_button.pack(
+    side="left",
+    padx=(10, 0)
+)
+
+# =========================
+# LOG PANEL
+# =========================
+log_label = tk.Label(
+    left_frame,
+    text="Live Logs",
+    font=("Arial", 12, "bold"),
+    bg="#ffffff"
+)
+
+log_label.pack(
+    anchor="w",
+    padx=20,
+    pady=(20, 0)
+)
+
+log_box = tk.Text(
+    left_frame,
+    height=14,
+    width=45,
+    bg="#111111",
+    fg="#00ff00",
+    font=("Consolas", 10)
+)
+
+log_box.pack(
+    padx=20,
+    pady=10
+)
+
+# =========================
+# LOG FUNCTION
+# =========================
+def log_message(message):
+
+    current_time = time.strftime("%H:%M:%S")
+
+    log_box.insert(
+        tk.END,
+        f"[{current_time}] {message}\n"
+    )
+
+    log_box.see(tk.END)
+
+    print(message)
+
+# =========================
+# START POSTING
+# =========================
+def start_posting():
+
+    global posting_running
+
+    if posting_running:
+        return
+
+    selected_post_type = post_type.get().strip()
+
+    caption_text = writeup_text.get(
+        "1.0",
+        tk.END
+    ).strip()
+
+    if selected_post_type == "Image + Caption":
+
+        if not selected_poster:
+
+            messagebox.showerror(
+                "Error",
+                "Please select a poster."
+            )
+
+            return
+
+    posting_running = True
+
+    log_message(
+        f"Selected Mode: {selected_post_type}"
+    )
+
+    def posting_worker():
+
+        global posting_running
+
+        try:
+
+            start_facebook_posting(
+
+                selected_post_type,
+                caption_text,
+                selected_poster,
+                log_message
+
+            )
+
+        finally:
+
+            posting_running = False
+
+    threading.Thread(
+
+        target=posting_worker,
+
+        daemon=True
+
+    ).start()
+
+# =========================
+# STOP POSTING
+# =========================
+def stop_posting():
+
+    global posting_running
+
+    posting_running = False
+
+    stop_facebook_posting()
+
+    log_message(
+        "Stop requested by user."
+    )
+
+# =========================
+# UPDATE PREVIEW
+# =========================
+def update_preview(path):
+
+    global preview_photo
+
+    try:
+
+        img = Image.open(path)
+
+        img.thumbnail((350, 550))
+
+        preview_photo = ImageTk.PhotoImage(img)
+
+        preview_label.config(
+            image=preview_photo,
+            text=""
+        )
+
+        preview_filename.config(
+            text=os.path.basename(path)
+        )
+
+    except Exception as e:
+
+        print(e)
+
+# =========================
+# SELECT POSTER
+# =========================
+def select_poster(path, frame):
+
+    global selected_poster
+    global selected_frame
+
+    if selected_frame:
+
+        selected_frame.config(
+            highlightbackground="#cccccc",
+            highlightthickness=1
+        )
+
+    selected_poster = os.path.abspath(path)
+
+    selected_frame = frame
+
+    frame.config(
+        highlightbackground="green",
+        highlightthickness=4
+    )
+
+    filename = os.path.basename(path)
+
+    selected_poster_label.config(
+        text=f"Selected: {filename}"
+    )
+
+    update_preview(path)
+
+    log_message(
+        f"Poster selected: {filename}"
+    )
+
+# =========================
+# CLEAR SELECTION
+# =========================
+def clear_poster_selection():
+
+    global selected_poster
+    global selected_frame
+
+    selected_poster = None
+
+    if selected_frame:
+
+        selected_frame.config(
+            highlightbackground="#cccccc",
+            highlightthickness=1
+        )
+
+    selected_frame = None
+
+    selected_poster_label.config(
+        text="No poster selected"
+    )
+
+    preview_label.config(
+        image="",
+        text="No Poster Selected"
+    )
+
+    preview_filename.config(
+        text=""
+    )
+
+# =========================
+# UPLOAD POSTER
+# =========================
+def upload_new_poster():
+
+    file_path = filedialog.askopenfilename(
+
+        filetypes=[
+            ("Image Files", "*.png *.jpg *.jpeg")
+        ]
+
+    )
+
+    if not file_path:
+        return
+
+    posters_folder = "posters"
+
+    if not os.path.exists(posters_folder):
+
+        os.makedirs(posters_folder)
+
+    filename = os.path.basename(file_path)
+
+    destination = os.path.join(
+        posters_folder,
+        filename
+    )
+
+    shutil.copy(
+        file_path,
+        destination
+    )
+
+    log_message(
+        f"Uploaded new poster: {filename}"
+    )
+
+    refresh_gallery()
+
+# =========================
+# DELETE POSTER
+# =========================
+def delete_poster(path):
+
+    confirm = messagebox.askyesno(
+
+        "Delete Poster",
+
+        f"Delete {os.path.basename(path)} ?"
+
+    )
+
+    if not confirm:
+        return
+
+    os.remove(path)
+
+    clear_poster_selection()
+
+    refresh_gallery()
+
+# =========================
+# RIGHT CLICK MENU
+# =========================
+def show_context_menu(event, path):
+
+    menu = tk.Menu(
+        root,
+        tearoff=0
+    )
+
+    menu.add_command(
+
+        label="Delete Poster",
+
+        command=lambda:
+        delete_poster(path)
+
+    )
+
+    menu.tk_popup(
+        event.x_root,
+        event.y_root
+    )
+
+# =========================
+# REFRESH GALLERY
+# =========================
+def refresh_gallery():
+
+    for widget in scrollable_frame.winfo_children():
+
+        widget.destroy()
+
+    poster_images.clear()
+
+    load_posters()
+
+# =========================
+# LOAD POSTERS
+# =========================
+def load_posters():
+
+    posters_folder = "posters"
+
+    if not os.path.exists(posters_folder):
+        return
+
+    poster_files = [
+
+        f for f in os.listdir(posters_folder)
+
+        if f.lower().endswith(
+            (
+                ".png",
+                ".jpg",
+                ".jpeg"
+            )
+        )
+    ]
+
+    row = 0
+    col = 0
+
+    for poster in poster_files:
+
+        path = os.path.join(
+            posters_folder,
+            poster
+        )
+
+        try:
+
+            img = Image.open(path)
+
+            img.thumbnail((180, 180))
+
+            photo = ImageTk.PhotoImage(img)
+
+            poster_images.append(photo)
+
+            frame = tk.Frame(
+                scrollable_frame,
+                bg="#ffffff",
+                bd=1,
+                relief="solid",
+                highlightbackground="#cccccc",
+                highlightthickness=1
+            )
+
+            frame.grid(
+                row=row,
+                column=col,
+                padx=15,
+                pady=15
+            )
+
+            btn = tk.Button(
+                frame,
+                image=photo,
+                bd=0,
+                command=lambda p=path, f=frame:
+                select_poster(p, f)
+            )
+
+            btn.pack()
+
+            btn.bind(
+
+                "<Button-3>",
+
+                lambda e, p=path:
+                show_context_menu(e, p)
+
+            )
+
+            label = tk.Label(
+                frame,
+                text=poster,
+                bg="#ffffff"
+            )
+
+            label.pack(pady=5)
+
+            col += 1
+
+            if col > 4:
+
+                col = 0
+                row += 1
+
+        except Exception as e:
+
+            print(e)
+
+# =========================
+# TOP CONTROL BAR
+# =========================
+poster_button_frame = tk.Frame(
+    center_frame,
+    bg="#ffffff"
+)
+
+poster_button_frame.pack(
+    pady=10,
+    fill="x"
+)
+
+posting_button_frame = tk.Frame(
+    poster_button_frame,
+    bg="#ffffff"
+)
+
+posting_button_frame.pack(
+    side="left",
+    padx=20
+)
+
+# START BUTTON
+start_button = tk.Button(
+
+    posting_button_frame,
+
+    text="START POSTING",
+
+    bg="#1877f2",
+    fg="white",
+
+    font=("Arial", 11, "bold"),
+
+    width=18,
+    height=2,
+
+    command=start_posting
+)
+
+start_button.pack(
+    side="left",
+    padx=10
+)
+
+# STOP BUTTON
+stop_button = tk.Button(
+
+    posting_button_frame,
+
+    text="STOP POSTING",
+
+    bg="#ff4d4d",
+    fg="white",
+
+    font=("Arial", 11, "bold"),
+
+    width=18,
+    height=2,
+
+    command=stop_posting
+)
+
+stop_button.pack(
+    side="left",
+    padx=10
+)
+
+spacer = tk.Frame(
+    poster_button_frame,
+    bg="#ffffff",
+    width=150
+)
+
+spacer.pack(side="left")
+
+gallery_button_frame = tk.Frame(
+    poster_button_frame,
+    bg="#ffffff"
+)
+
+gallery_button_frame.pack(
+    side="left"
+)
+
+# Upload Button
+upload_button = tk.Button(
+
+    gallery_button_frame,
+
+    text="UPLOAD POSTER",
+
+    bg="#28a745",
+    fg="white",
+
+    font=("Arial", 10, "bold"),
+
+    command=upload_new_poster
+)
+
+upload_button.pack(
+    side="left",
+    padx=10
+)
+
+# Clear Button
+clear_button = tk.Button(
+
+    gallery_button_frame,
+
+    text="CLEAR SELECTION",
+
+    bg="#dc3545",
+    fg="white",
+
+    font=("Arial", 10, "bold"),
+
+    command=clear_poster_selection
+)
+
+clear_button.pack(
+    side="left",
+    padx=10
+)
+
+# Refresh Button
+refresh_button = tk.Button(
+
+    gallery_button_frame,
+
+    text="REFRESH GALLERY",
+
+    bg="#007bff",
+    fg="white",
+
+    font=("Arial", 10, "bold"),
+
+    command=refresh_gallery
+)
+
+refresh_button.pack(
+    side="left",
+    padx=10
+)
+
+# =========================
+# POSTER TITLE
+# =========================
+poster_title = tk.Label(
+    center_frame,
+    text="Select Poster",
+    font=("Arial", 18, "bold"),
+    bg="#ffffff"
+)
+
+poster_title.pack(pady=10)
+
+# =========================
+# MAIN CONTENT AREA
+# =========================
+content_frame = tk.Frame(
+    center_frame,
+    bg="#ffffff"
+)
+
+content_frame.pack(
+    fill="both",
+    expand=True
+)
+
+# =========================
+# GALLERY AREA
+# =========================
+poster_frame = tk.Frame(
+    content_frame,
+    bg="#ffffff"
+)
+
+poster_frame.pack(
+    side="left",
+    fill="both",
+    expand=True
+)
+
+# =========================
+# CANVAS
+# =========================
+canvas = tk.Canvas(
+    poster_frame,
+    bg="#ffffff"
+)
+
+scrollbar = ttk.Scrollbar(
+    poster_frame,
+    orient="vertical",
+    command=canvas.yview
+)
+
+scrollable_frame = tk.Frame(
+    canvas,
+    bg="#ffffff"
+)
+
+scrollable_frame.bind(
+    "<Configure>",
+    lambda e: canvas.configure(
+        scrollregion=canvas.bbox("all")
+    )
+)
+
+canvas.create_window(
+    (0, 0),
+    window=scrollable_frame,
+    anchor="nw"
+)
+
+canvas.configure(
+    yscrollcommand=scrollbar.set
+)
+
+canvas.pack(
+    side="left",
+    fill="both",
+    expand=True
+)
+
+scrollbar.pack(
+    side="right",
+    fill="y"
+)
+
+# =========================
+# PREVIEW SIDE PANEL
+# =========================
+preview_side_frame = tk.Frame(
+    content_frame,
+    bg="#ffffff",
+    width=350
+)
+
+preview_side_frame.pack(
+    side="right",
+    fill="y",
+    padx=(15, 5)
+)
+
+preview_side_frame.pack_propagate(False)
+
+# =========================
+# PREVIEW TITLE
+# =========================
+preview_title = tk.Label(
+    preview_side_frame,
+    text="Poster Preview",
+    font=("Arial", 16, "bold"),
+    bg="#ffffff"
+)
+
+preview_title.pack(pady=10)
+
+# =========================
+# PREVIEW IMAGE
+# =========================
+preview_label = tk.Label(
+    preview_side_frame,
+    text="No Poster Selected",
+    bg="#eeeeee",
+    bd=2,
+    relief="solid",
+    width=350,
+    height=500
+)
+
+preview_label.pack(
+    padx=10,
+    pady=10
+)
+
+# =========================
+# PREVIEW FILE NAME
+# =========================
+preview_filename = tk.Label(
+    preview_side_frame,
+    text="",
+    font=("Arial", 11, "bold"),
+    bg="#ffffff",
+    wraplength=300
+)
+
+preview_filename.pack(pady=10)
+
+# =========================
+# INITIAL LOAD
+# =========================
+load_posters()
+
+clean_duplicate_groups()
+
+update_group_count()
+
+auto_refresh_group_count()
+
+# =========================
+# RUN GUI
+# =========================
+root.mainloop()
