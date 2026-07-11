@@ -154,8 +154,9 @@ def run_image_engine(
                         log_callback("Image upload input not found.")
                         continue
 
-                    log_callback("Uploading image...")
                     real_input.send_keys(image_path)
+
+                    log_callback("Uploading image...")
 
                     time.sleep(IMAGE_UPLOAD_WAIT)
 

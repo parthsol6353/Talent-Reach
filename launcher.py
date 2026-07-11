@@ -10,6 +10,53 @@ from datetime import datetime
 
 CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQoK_1WOIR2MnFYlDGwyNXH9bXUC3UPPmrGUHWBtQpziRIEUoM5NDSC-NV5N9ZF377QHe7F1RDwDNpu/pub?output=csv"
 
+APP_BG = "#eef2f6"
+SURFACE = "#ffffff"
+SURFACE_ALT = "#f7f9fc"
+BORDER = "#d8e0ea"
+TEXT = "#172033"
+MUTED = "#64748b"
+PRIMARY = "#2563eb"
+PRIMARY_HOVER = "#1d4ed8"
+
+
+def style_button(button):
+    button.config(
+        bg=PRIMARY,
+        fg="white",
+        activebackground=PRIMARY_HOVER,
+        activeforeground="white",
+        relief="flat",
+        bd=0,
+        cursor="hand2",
+        font=("Segoe UI", 10, "bold"),
+        padx=18,
+        pady=8
+    )
+
+    button.bind(
+        "<Enter>",
+        lambda event: button.config(bg=PRIMARY_HOVER)
+    )
+
+    button.bind(
+        "<Leave>",
+        lambda event: button.config(bg=PRIMARY)
+    )
+
+
+def style_entry(entry):
+    entry.config(
+        bg=SURFACE_ALT,
+        fg=TEXT,
+        insertbackground=TEXT,
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=BORDER,
+        highlightcolor=PRIMARY,
+        font=("Segoe UI", 10)
+    )
+
 
 def login():
 
@@ -81,35 +128,95 @@ login_root = tk.Tk()
 
 login_root.title("Talent Reach Login")
 
-login_root.geometry("350x200")
+login_root.geometry("440x360")
 
-tk.Label(
+login_root.configure(bg=APP_BG)
+
+login_root.resizable(False, False)
+
+login_card = tk.Frame(
     login_root,
-    text="Username"
-).pack(pady=5)
-
-username_entry = tk.Entry(
-    login_root
+    bg=SURFACE,
+    highlightthickness=1,
+    highlightbackground=BORDER
 )
 
-username_entry.pack()
+login_card.pack(
+    fill="both",
+    expand=True,
+    padx=26,
+    pady=24
+)
 
 tk.Label(
-    login_root,
-    text="Password"
-).pack(pady=5)
+    login_card,
+    text="Talent Reach",
+    font=("Segoe UI", 20, "bold"),
+    fg=TEXT,
+    bg=SURFACE
+).pack(pady=(18, 2))
+
+tk.Label(
+    login_card,
+    text="Secure campaign workspace",
+    font=("Segoe UI", 9),
+    fg=MUTED,
+    bg=SURFACE
+).pack(pady=(0, 12))
+
+tk.Label(
+    login_card,
+    text="Username",
+    font=("Segoe UI", 10, "bold"),
+    fg=TEXT,
+    bg=SURFACE
+).pack(anchor="w", padx=42, pady=(0, 5))
+
+username_entry = tk.Entry(
+    login_card,
+    width=34
+)
+
+username_entry.pack(ipady=7)
+
+style_entry(username_entry)
+
+tk.Label(
+    login_card,
+    text="Password",
+    font=("Segoe UI", 10, "bold"),
+    fg=TEXT,
+    bg=SURFACE
+).pack(anchor="w", padx=42, pady=(10, 5))
 
 password_entry = tk.Entry(
-    login_root,
+    login_card,
+    width=34,
     show="*"
 )
 
-password_entry.pack()
+password_entry.pack(ipady=7)
 
-tk.Button(
-    login_root,
+style_entry(password_entry)
+
+login_button = tk.Button(
+    login_card,
     text="Login",
     command=login
-).pack(pady=20)
+)
+
+login_button.pack(pady=(18, 10))
+
+style_button(login_button)
+
+username_entry.bind(
+    "<Return>",
+    lambda event: login()
+)
+
+password_entry.bind(
+    "<Return>",
+    lambda event: login()
+)
 
 login_root.mainloop()

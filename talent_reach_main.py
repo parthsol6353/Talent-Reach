@@ -24,7 +24,104 @@ root.title("Talent Reach")
 
 root.geometry("1700x950")
 
-root.configure(bg="#f0f2f5")
+APP_BG = "#eef2f6"
+SURFACE = "#ffffff"
+SURFACE_ALT = "#f7f9fc"
+BORDER = "#d8e0ea"
+TEXT = "#172033"
+MUTED = "#64748b"
+PRIMARY = "#2563eb"
+PRIMARY_HOVER = "#1d4ed8"
+SUCCESS = "#16a34a"
+SUCCESS_HOVER = "#15803d"
+DANGER = "#dc2626"
+DANGER_HOVER = "#b91c1c"
+WARNING = "#f59e0b"
+INK = "#0f172a"
+LOG_BG = "#101827"
+LOG_FG = "#9ff0c7"
+
+FONT_TITLE = ("Segoe UI", 22, "bold")
+FONT_SECTION = ("Segoe UI", 12, "bold")
+FONT_BODY = ("Segoe UI", 10)
+FONT_BUTTON = ("Segoe UI", 10, "bold")
+FONT_MONO = ("Consolas", 10)
+
+root.configure(bg=APP_BG)
+
+ttk_style = ttk.Style()
+ttk_style.theme_use("clam")
+ttk_style.configure(
+    "TCombobox",
+    fieldbackground=SURFACE_ALT,
+    background=SURFACE_ALT,
+    foreground=TEXT,
+    bordercolor=BORDER,
+    lightcolor=BORDER,
+    darkcolor=BORDER,
+    arrowcolor=PRIMARY,
+    padding=8
+)
+
+
+def style_button(button, bg=PRIMARY, hover=None, fg="white"):
+    hover = hover or bg
+
+    button.config(
+        bg=bg,
+        fg=fg,
+        activebackground=hover,
+        activeforeground=fg,
+        relief="flat",
+        bd=0,
+        cursor="hand2",
+        font=FONT_BUTTON,
+        padx=12,
+        pady=7
+    )
+
+    button.bind(
+        "<Enter>",
+        lambda event: button.config(bg=hover)
+    )
+
+    button.bind(
+        "<Leave>",
+        lambda event: button.config(bg=bg)
+    )
+
+
+def style_entry(entry):
+    entry.config(
+        bg=SURFACE_ALT,
+        fg=TEXT,
+        insertbackground=TEXT,
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=BORDER,
+        highlightcolor=PRIMARY,
+        font=FONT_BODY
+    )
+
+
+def style_textbox(textbox, bg=SURFACE_ALT, fg=TEXT):
+    textbox.config(
+        bg=bg,
+        fg=fg,
+        insertbackground=fg,
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=BORDER,
+        highlightcolor=PRIMARY,
+        font=FONT_BODY
+    )
+
+
+def style_label(label, bg=SURFACE, fg=TEXT):
+    label.config(
+        bg=bg,
+        fg=fg
+    )
 
 # =========================
 # GLOBAL VARIABLES
@@ -148,7 +245,7 @@ def open_settings_window():
 
     settings_window.geometry("500x650")
 
-    settings_window.configure(bg="#ffffff")
+    settings_window.configure(bg=APP_BG)
 
     title = tk.Label(
 
@@ -156,9 +253,10 @@ def open_settings_window():
 
         text="Automation Settings",
 
-        font=("Arial", 18, "bold"),
+        font=("Segoe UI", 18, "bold"),
 
-        bg="#ffffff"
+        bg=APP_BG,
+        fg=TEXT
 
     )
 
@@ -166,7 +264,7 @@ def open_settings_window():
 
     form_frame = tk.Frame(
         settings_window,
-        bg="#ffffff"
+        bg=APP_BG
     )
 
     form_frame.pack(pady=10)
@@ -197,7 +295,7 @@ def open_settings_window():
 
         row = tk.Frame(
             form_frame,
-            bg="#ffffff"
+            bg=APP_BG
         )
 
         row.pack(
@@ -216,9 +314,10 @@ def open_settings_window():
 
             anchor="w",
 
-            font=("Arial", 11),
+            font=FONT_BODY,
 
-            bg="#ffffff"
+            bg=APP_BG,
+            fg=MUTED
 
         )
 
@@ -231,6 +330,8 @@ def open_settings_window():
         )
 
         entry.pack(side="left")
+
+        style_entry(entry)
 
         entry.insert(
             0,
@@ -307,11 +408,6 @@ def open_settings_window():
 
         text="SAVE SETTINGS",
 
-        bg="#1877f2",
-        fg="white",
-
-        font=("Arial", 12, "bold"),
-
         width=20,
         height=2,
 
@@ -320,12 +416,14 @@ def open_settings_window():
 
     save_button.pack(pady=30)
 
+    style_button(save_button, PRIMARY, PRIMARY_HOVER)
+
 # =========================
 # LEFT PANEL
 # =========================
 left_frame = tk.Frame(
     root,
-    bg="#ffffff",
+    bg=SURFACE,
     width=420
 )
 
@@ -341,7 +439,7 @@ left_frame.pack(
 # =========================
 center_frame = tk.Frame(
     root,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 center_frame.pack(
@@ -358,8 +456,9 @@ center_frame.pack(
 title_label = tk.Label(
     left_frame,
     text="Talent Reach",
-    font=("Arial", 20, "bold"),
-    bg="#ffffff"
+    font=FONT_TITLE,
+    bg=SURFACE,
+    fg=TEXT
 )
 
 title_label.pack(pady=15)
@@ -367,9 +466,9 @@ title_label.pack(pady=15)
 subtitle_label = tk.Label(
     left_frame,
     text="Social Hiring Campaign Manager\nVersion 1.0",
-    font=("Arial", 10),
-    fg="#666666",
-    bg="#ffffff"
+    font=FONT_BODY,
+    fg=MUTED,
+    bg=SURFACE
 )
 
 subtitle_label.pack(pady=(0, 10))
@@ -379,7 +478,7 @@ subtitle_label.pack(pady=(0, 10))
 # =========================
 post_type_row = tk.Frame(
     left_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 post_type_row.pack(
@@ -394,8 +493,9 @@ post_type_row.pack(
 post_type_label = tk.Label(
     post_type_row,
     text="Select Post Type",
-    font=("Arial", 12, "bold"),
-    bg="#ffffff"
+    font=FONT_SECTION,
+    bg=SURFACE,
+    fg=TEXT
 )
 
 post_type_label.pack(side="left")
@@ -420,6 +520,9 @@ settings_button = tk.Button(
 settings_button.pack(
     side="right"
 )
+
+settings_button.config(text="Settings")
+style_button(settings_button, INK, "#263244")
 # =========================
 # ABOUT WINDOW
 # =========================
@@ -455,6 +558,9 @@ about_button.pack(
     padx=(0, 5)
 )
 
+about_button.config(text="About")
+style_button(about_button, "#475569", "#334155")
+
 # =========================
 # POST TYPE DROPDOWN
 # =========================
@@ -481,8 +587,9 @@ post_type.pack(
 writeup_label = tk.Label(
     left_frame,
     text="Writeup / Caption",
-    font=("Arial", 12, "bold"),
-    bg="#ffffff"
+    font=FONT_SECTION,
+    bg=SURFACE,
+    fg=TEXT
 )
 
 writeup_label.pack(
@@ -501,7 +608,7 @@ writeup_text = tk.Text(
 
 writeup_frame = tk.Frame(
     left_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 writeup_frame.pack(
@@ -531,6 +638,8 @@ writeup_text.pack(
     side="left"
 )
 
+style_textbox(writeup_text)
+
 writeup_scroll.config(
     command=writeup_text.yview
 )
@@ -553,9 +662,9 @@ DM or WhatsApp: 6354152448
 selected_poster_label = tk.Label(
     left_frame,
     text="No poster selected",
-    font=("Arial", 10, "bold"),
-    bg="#ffffff",
-    fg="green"
+    font=FONT_BUTTON,
+    bg=SURFACE,
+    fg=SUCCESS
 )
 
 selected_poster_label.pack(pady=10)
@@ -566,9 +675,9 @@ selected_poster_label.pack(pady=10)
 group_count_label = tk.Label(
     left_frame,
     text="Total Groups: 0",
-    font=("Arial", 10, "bold"),
-    bg="#ffffff",
-    fg="#1877f2"
+    font=FONT_BUTTON,
+    bg=SURFACE,
+    fg=PRIMARY
 )
 
 group_count_label.pack(pady=(5, 10))
@@ -581,8 +690,9 @@ group_count_label.pack(pady=(5, 10))
 group_label = tk.Label(
     left_frame,
     text="Facebook Group Link",
-    font=("Arial", 12, "bold"),
-    bg="#ffffff"
+    font=FONT_SECTION,
+    bg=SURFACE,
+    fg=TEXT
 )
 
 group_label.pack(
@@ -596,7 +706,7 @@ group_label.pack(
 # =========================
 group_input_frame = tk.Frame(
     left_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 group_input_frame.pack(
@@ -619,6 +729,8 @@ group_entry.pack(
     padx=(0, 10)
 )
 
+style_entry(group_entry)
+
 # =========================
 # GROUP MANAGER WINDOW
 # =========================
@@ -628,16 +740,18 @@ def open_group_manager():
 
     manager_window.title("Group Manager")
 
-    manager_window.geometry("900x600")
+    manager_window.geometry("900x660")
+    manager_window.minsize(760, 620)
 
-    manager_window.configure(bg="#ffffff")
+    manager_window.configure(bg=APP_BG)
 
     # SEARCH LABEL
     search_label = tk.Label(
         manager_window,
         text="Search Group",
-        font=("Arial", 12, "bold"),
-        bg="#ffffff"
+        font=FONT_SECTION,
+        bg=APP_BG,
+        fg=TEXT
     )
 
     search_label.pack(
@@ -649,7 +763,7 @@ def open_group_manager():
     # SEARCH ENTRY
     search_entry = tk.Entry(
         manager_window,
-        font=("Arial", 11),
+        font=FONT_BODY,
         width=60
     )
 
@@ -658,10 +772,12 @@ def open_group_manager():
         pady=(0, 10)
     )
 
+    style_entry(search_entry)
+
     # LIST FRAME
     list_frame = tk.Frame(
         manager_window,
-        bg="#ffffff"
+        bg=APP_BG
     )
 
     list_frame.pack(
@@ -684,11 +800,17 @@ def open_group_manager():
 
         list_frame,
 
-        font=("Arial", 11),
+        font=FONT_BODY,
 
-        selectbackground="#1877f2",
+        selectbackground=PRIMARY,
 
         selectforeground="white",
+
+        bg=SURFACE,
+        fg=TEXT,
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=BORDER,
 
         width=120,
         height=25,
@@ -798,11 +920,11 @@ def open_group_manager():
     # BUTTON FRAME
     button_frame = tk.Frame(
         manager_window,
-        bg="#ffffff"
+        bg=APP_BG
     )
 
     button_frame.pack(
-        pady=15
+        pady=(14, 28)
     )
 
     # DELETE BUTTON
@@ -810,44 +932,44 @@ def open_group_manager():
 
         button_frame,
 
-        text="DELETE SELECTED",
-
-        bg="#ff4d4d",
-        fg="white",
-
-        font=("Arial", 10, "bold"),
+        text="Delete Selected",
 
         width=20,
+        height=2,
 
         command=delete_selected_group
     )
 
     delete_button.pack(
         side="left",
-        padx=10
+        padx=10,
+        ipadx=10,
+        ipady=3
     )
+
+    style_button(delete_button, DANGER, DANGER_HOVER)
 
     # REFRESH BUTTON
     refresh_button = tk.Button(
 
         button_frame,
 
-        text="REFRESH",
-
-        bg="#1877f2",
-        fg="white",
-
-        font=("Arial", 10, "bold"),
+        text="Refresh",
 
         width=15,
+        height=2,
 
         command=lambda: load_groups()
     )
 
     refresh_button.pack(
         side="left",
-        padx=10
+        padx=10,
+        ipadx=10,
+        ipady=3
     )
+
+    style_button(refresh_button, PRIMARY, PRIMARY_HOVER)
 
     # SEARCH BIND
     search_entry.bind(
@@ -1003,12 +1125,7 @@ add_group_button = tk.Button(
 
     group_input_frame,
 
-    text="ADD GROUP",
-
-    bg="#28a745",
-    fg="white",
-
-    font=("Arial", 10, "bold"),
+    text="+ Add",
 
     command=add_group_link
 )
@@ -1017,6 +1134,8 @@ add_group_button.pack(
     side="left"
 )
 
+style_button(add_group_button, SUCCESS, SUCCESS_HOVER)
+
 # =========================
 # MANAGE GROUP BUTTON
 # =========================
@@ -1024,12 +1143,7 @@ manage_group_button = tk.Button(
 
     group_input_frame,
 
-    text="MANAGE",
-
-    bg="#1877f2",
-    fg="white",
-
-    font=("Arial", 10, "bold"),
+    text="Manage",
 
     command=open_group_manager
 )
@@ -1039,14 +1153,17 @@ manage_group_button.pack(
     padx=(10, 0)
 )
 
+style_button(manage_group_button, PRIMARY, PRIMARY_HOVER)
+
 # =========================
 # LOG PANEL
 # =========================
 log_label = tk.Label(
     left_frame,
     text="Live Logs",
-    font=("Arial", 12, "bold"),
-    bg="#ffffff"
+    font=FONT_SECTION,
+    bg=SURFACE,
+    fg=TEXT
 )
 
 log_label.pack(
@@ -1059,9 +1176,13 @@ log_box = tk.Text(
     left_frame,
     height=14,
     width=45,
-    bg="#111111",
-    fg="#00ff00",
-    font=("Consolas", 10)
+    bg=LOG_BG,
+    fg=LOG_FG,
+    font=FONT_MONO,
+    relief="flat",
+    padx=10,
+    pady=10,
+    insertbackground=LOG_FG
 )
 
 log_box.pack(
@@ -1200,7 +1321,7 @@ def select_poster(path, frame):
     if selected_frame:
 
         selected_frame.config(
-            highlightbackground="#cccccc",
+            highlightbackground=BORDER,
             highlightthickness=1
         )
 
@@ -1209,7 +1330,7 @@ def select_poster(path, frame):
     selected_frame = frame
 
     frame.config(
-        highlightbackground="green",
+        highlightbackground=PRIMARY,
         highlightthickness=4
     )
 
@@ -1238,7 +1359,7 @@ def clear_poster_selection():
     if selected_frame:
 
         selected_frame.config(
-            highlightbackground="#cccccc",
+            highlightbackground=BORDER,
             highlightthickness=1
         )
 
@@ -1401,10 +1522,10 @@ def load_posters():
 
             frame = tk.Frame(
                 scrollable_frame,
-                bg="#ffffff",
-                bd=1,
-                relief="solid",
-                highlightbackground="#cccccc",
+                bg=SURFACE_ALT,
+                bd=0,
+                relief="flat",
+                highlightbackground=BORDER,
                 highlightthickness=1
             )
 
@@ -1419,6 +1540,9 @@ def load_posters():
                 frame,
                 image=photo,
                 bd=0,
+                bg=SURFACE_ALT,
+                activebackground=SURFACE_ALT,
+                cursor="hand2",
                 command=lambda p=path, f=frame:
                 select_poster(p, f)
             )
@@ -1437,7 +1561,10 @@ def load_posters():
             label = tk.Label(
                 frame,
                 text=poster,
-                bg="#ffffff"
+                bg=SURFACE_ALT,
+                fg=TEXT,
+                font=("Segoe UI", 9),
+                wraplength=165
             )
 
             label.pack(pady=5)
@@ -1458,7 +1585,7 @@ def load_posters():
 # =========================
 poster_button_frame = tk.Frame(
     center_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 poster_button_frame.pack(
@@ -1468,7 +1595,7 @@ poster_button_frame.pack(
 
 posting_button_frame = tk.Frame(
     poster_button_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 posting_button_frame.pack(
@@ -1481,12 +1608,7 @@ start_button = tk.Button(
 
     posting_button_frame,
 
-    text="START POSTING",
-
-    bg="#1877f2",
-    fg="white",
-
-    font=("Arial", 11, "bold"),
+    text="Start Posting",
 
     width=18,
     height=2,
@@ -1499,17 +1621,14 @@ start_button.pack(
     padx=10
 )
 
+style_button(start_button, PRIMARY, PRIMARY_HOVER)
+
 # STOP BUTTON
 stop_button = tk.Button(
 
     posting_button_frame,
 
-    text="STOP POSTING",
-
-    bg="#ff4d4d",
-    fg="white",
-
-    font=("Arial", 11, "bold"),
+    text="Stop",
 
     width=18,
     height=2,
@@ -1522,9 +1641,11 @@ stop_button.pack(
     padx=10
 )
 
+style_button(stop_button, DANGER, DANGER_HOVER)
+
 spacer = tk.Frame(
     poster_button_frame,
-    bg="#ffffff",
+    bg=SURFACE,
     width=150
 )
 
@@ -1532,7 +1653,7 @@ spacer.pack(side="left")
 
 gallery_button_frame = tk.Frame(
     poster_button_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 gallery_button_frame.pack(
@@ -1544,12 +1665,7 @@ upload_button = tk.Button(
 
     gallery_button_frame,
 
-    text="UPLOAD POSTER",
-
-    bg="#28a745",
-    fg="white",
-
-    font=("Arial", 10, "bold"),
+    text="Upload Poster",
 
     command=upload_new_poster
 )
@@ -1559,17 +1675,14 @@ upload_button.pack(
     padx=10
 )
 
+style_button(upload_button, SUCCESS, SUCCESS_HOVER)
+
 # Clear Button
 clear_button = tk.Button(
 
     gallery_button_frame,
 
-    text="CLEAR SELECTION",
-
-    bg="#dc3545",
-    fg="white",
-
-    font=("Arial", 10, "bold"),
+    text="Clear",
 
     command=clear_poster_selection
 )
@@ -1579,17 +1692,14 @@ clear_button.pack(
     padx=10
 )
 
+style_button(clear_button, "#64748b", "#475569")
+
 # Refresh Button
 refresh_button = tk.Button(
 
     gallery_button_frame,
 
-    text="REFRESH GALLERY",
-
-    bg="#007bff",
-    fg="white",
-
-    font=("Arial", 10, "bold"),
+    text="Refresh",
 
     command=refresh_gallery
 )
@@ -1599,14 +1709,17 @@ refresh_button.pack(
     padx=10
 )
 
+style_button(refresh_button, PRIMARY, PRIMARY_HOVER)
+
 # =========================
 # POSTER TITLE
 # =========================
 poster_title = tk.Label(
     center_frame,
     text="Select Poster",
-    font=("Arial", 18, "bold"),
-    bg="#ffffff"
+    font=("Segoe UI", 18, "bold"),
+    bg=SURFACE,
+    fg=TEXT
 )
 
 poster_title.pack(pady=10)
@@ -1616,7 +1729,7 @@ poster_title.pack(pady=10)
 # =========================
 content_frame = tk.Frame(
     center_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 content_frame.pack(
@@ -1629,7 +1742,7 @@ content_frame.pack(
 # =========================
 poster_frame = tk.Frame(
     content_frame,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 poster_frame.pack(
@@ -1643,7 +1756,8 @@ poster_frame.pack(
 # =========================
 canvas = tk.Canvas(
     poster_frame,
-    bg="#ffffff"
+    bg=SURFACE,
+    highlightthickness=0
 )
 
 scrollbar = ttk.Scrollbar(
@@ -1654,7 +1768,7 @@ scrollbar = ttk.Scrollbar(
 
 scrollable_frame = tk.Frame(
     canvas,
-    bg="#ffffff"
+    bg=SURFACE
 )
 
 scrollable_frame.bind(
@@ -1690,7 +1804,7 @@ scrollbar.pack(
 # =========================
 preview_side_frame = tk.Frame(
     content_frame,
-    bg="#ffffff",
+    bg=SURFACE_ALT,
     width=350
 )
 
@@ -1708,8 +1822,9 @@ preview_side_frame.pack_propagate(False)
 preview_title = tk.Label(
     preview_side_frame,
     text="Poster Preview",
-    font=("Arial", 16, "bold"),
-    bg="#ffffff"
+    font=("Segoe UI", 16, "bold"),
+    bg=SURFACE_ALT,
+    fg=TEXT
 )
 
 preview_title.pack(pady=10)
@@ -1720,9 +1835,11 @@ preview_title.pack(pady=10)
 preview_label = tk.Label(
     preview_side_frame,
     text="No Poster Selected",
-    bg="#eeeeee",
-    bd=2,
-    relief="solid",
+    bg="#e8eef6",
+    fg=MUTED,
+    bd=0,
+    relief="flat",
+    font=FONT_BODY,
     width=350,
     height=500
 )
@@ -1738,8 +1855,9 @@ preview_label.pack(
 preview_filename = tk.Label(
     preview_side_frame,
     text="",
-    font=("Arial", 11, "bold"),
-    bg="#ffffff",
+    font=FONT_BUTTON,
+    bg=SURFACE_ALT,
+    fg=TEXT,
     wraplength=300
 )
 
