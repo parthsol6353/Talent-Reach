@@ -152,7 +152,7 @@ def show_saved_error_report(title, error, report):
         f"{error}\n\n"
         f"Error Code: {report['code']}\n"
         f"Saved Report: {report['path']}\n\n"
-        f"Google Sheets: {report.get('submission_message', 'Not submitted')}\n\n"
+        f"Report Status: {format_report_submission_status(report)}\n\n"
         "The report has been copied. Please send this code/report to support."
     )
 
@@ -177,9 +177,21 @@ def open_support_report():
         "Support Report",
         f"Support Code: {report['code']}\n"
         f"Saved Report: {report['path']}\n\n"
-        f"Google Sheets: {report.get('submission_message', 'Not submitted')}\n\n"
+        f"Report Status: {format_report_submission_status(report)}\n\n"
         "The support report has been copied. Send it to support with your issue details."
     )
+
+
+def format_report_submission_status(report):
+    if report.get("submitted"):
+        return "Sent to support successfully."
+
+    message = report.get("submission_message", "")
+
+    if message:
+        return f"Saved locally. {message}"
+
+    return "Saved locally."
 
 
 def safe_log(message):
@@ -433,6 +445,332 @@ def save_campaign_report(report):
         json.dump(report, file, indent=4)
 
     return path
+
+
+def load_posting_reports():
+    reports = []
+
+    if not os.path.isdir(logs_dir()):
+        return reports
+
+    for filename in os.listdir(logs_dir()):
+        if not filename.startswith("posting_report_") or not filename.endswith(".json"):
+            continue
+
+        path = os.path.join(logs_dir(), filename)
+
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                report = json.load(file)
+
+            report["report_path"] = path
+            report["report_file"] = filename
+            reports.append(report)
+
+        except Exception:
+            pass
+
+    reports.sort(
+        key=lambda item: item.get("finished_at") or item.get("started_at") or "",
+        reverse=True
+    )
+
+    return reports
+
+
+def format_report_date(report):
+    return report.get("finished_at") or report.get("started_at") or "Unknown"
+
+
+def open_posting_reports_window():
+    reports_window = tk.Toplevel(root)
+    reports_window.title("Posting Reports")
+    reports_window.geometry("980x680")
+    reports_window.minsize(860, 600)
+    reports_window.configure(bg=APP_BG)
+
+    title = tk.Label(
+        reports_window,
+        text="Posting Reports",
+        font=("Segoe UI", 18, "bold"),
+        bg=APP_BG,
+        fg=TEXT
+    )
+
+    title.pack(
+        anchor="w",
+        padx=22,
+        pady=(18, 8)
+    )
+
+    body = tk.Frame(
+        reports_window,
+        bg=APP_BG
+    )
+
+    body.pack(
+        fill="both",
+        expand=True,
+        padx=20,
+        pady=(0, 14)
+    )
+
+    list_frame = tk.Frame(
+        body,
+        bg=APP_BG
+    )
+
+    list_frame.pack(
+        side="left",
+        fill="both",
+        expand=True
+    )
+
+    detail_frame = tk.Frame(
+        body,
+        bg=APP_BG
+    )
+
+    detail_frame.pack(
+        side="left",
+        fill="both",
+        expand=True,
+        padx=(16, 0)
+    )
+
+    columns = (
+        "date",
+        "status",
+        "total",
+        "posted",
+        "failed",
+        "skipped",
+        "success"
+    )
+
+    report_tree = ttk.Treeview(
+        list_frame,
+        columns=columns,
+        show="headings",
+        height=18
+    )
+
+    column_settings = {
+        "date": ("Date / Time", 155),
+        "status": ("Status", 80),
+        "total": ("Total", 60),
+        "posted": ("Posted", 70),
+        "failed": ("Failed", 65),
+        "skipped": ("Skipped", 70),
+        "success": ("Success", 75)
+    }
+
+    for key, (heading, width) in column_settings.items():
+        report_tree.heading(key, text=heading)
+        report_tree.column(key, width=width, anchor="center")
+
+    report_tree.pack(
+        side="left",
+        fill="both",
+        expand=True
+    )
+
+    tree_scroll = tk.Scrollbar(
+        list_frame,
+        orient="vertical",
+        command=report_tree.yview
+    )
+
+    tree_scroll.pack(
+        side="right",
+        fill="y"
+    )
+
+    report_tree.config(yscrollcommand=tree_scroll.set)
+
+    detail_label = tk.Label(
+        detail_frame,
+        text="Report Details",
+        font=FONT_SECTION,
+        bg=APP_BG,
+        fg=TEXT
+    )
+
+    detail_label.pack(
+        anchor="w",
+        pady=(0, 8)
+    )
+
+    detail_text = tk.Text(
+        detail_frame,
+        width=44,
+        wrap="word"
+    )
+
+    detail_text.pack(
+        fill="both",
+        expand=True
+    )
+
+    style_textbox(detail_text, SURFACE, TEXT)
+
+    reports_by_id = {}
+
+    def report_status(report):
+        return "Stopped" if report.get("stopped") else "Completed"
+
+    def build_detail_text(report):
+        lines = [
+            f"Date / Time: {format_report_date(report)}",
+            f"Status: {report_status(report)}",
+            f"Post Type: {report.get('post_type', '')}",
+            f"Poster: {os.path.basename(report.get('poster', '')) if report.get('poster') else ''}",
+            "",
+            f"Total Groups: {report.get('total_groups', 0)}",
+            f"Attempted/Open Groups: {report.get('attempted', 0)}",
+            f"Total Posted: {report.get('posted', 0)}",
+            f"Failed: {report.get('failed', 0)}",
+            f"Skipped: {report.get('skipped', 0)}",
+            f"Success: {report.get('success_percentage', 0)}%",
+            f"Duration: {report.get('duration_seconds', 0)} seconds",
+            "",
+            "Posted Groups:"
+        ]
+
+        posted_groups = report.get("posted_groups", [])
+        lines.extend(posted_groups if posted_groups else ["None"])
+        lines.append("")
+        lines.append("Failed Groups:")
+        failed_groups = report.get("failed_groups", [])
+        lines.extend(failed_groups if failed_groups else ["None"])
+        lines.append("")
+        lines.append("Skipped Groups:")
+        skipped_groups = report.get("skipped_groups", [])
+        lines.extend(skipped_groups if skipped_groups else ["None"])
+        lines.append("")
+        lines.append(f"Saved File: {report.get('report_path', '')}")
+
+        return "\n".join(lines)
+
+    def refresh_reports():
+        report_tree.delete(*report_tree.get_children())
+        reports_by_id.clear()
+        reports = load_posting_reports()
+
+        for report in reports:
+            row_id = report_tree.insert(
+                "",
+                "end",
+                values=(
+                    format_report_date(report),
+                    report_status(report),
+                    report.get("total_groups", 0),
+                    report.get("posted", 0),
+                    report.get("failed", 0),
+                    report.get("skipped", 0),
+                    f"{report.get('success_percentage', 0)}%"
+                )
+            )
+            reports_by_id[row_id] = report
+
+        detail_text.delete("1.0", tk.END)
+
+        if reports:
+            first_id = report_tree.get_children()[0]
+            report_tree.selection_set(first_id)
+            show_selected_report()
+        else:
+            detail_text.insert("1.0", "No posting reports found yet.")
+
+    def show_selected_report(event=None):
+        selected = report_tree.selection()
+
+        if not selected:
+            return
+
+        report = reports_by_id.get(selected[0])
+
+        if not report:
+            return
+
+        detail_text.delete("1.0", tk.END)
+        detail_text.insert("1.0", build_detail_text(report))
+
+    def copy_selected_report():
+        selected = report_tree.selection()
+
+        if not selected:
+            messagebox.showinfo(
+                "Posting Reports",
+                "Please select a report first."
+            )
+            return
+
+        report = reports_by_id.get(selected[0])
+
+        if not report:
+            return
+
+        copy_text_to_clipboard(build_detail_text(report))
+        messagebox.showinfo(
+            "Posting Reports",
+            "Report details copied."
+        )
+
+    report_tree.bind(
+        "<<TreeviewSelect>>",
+        show_selected_report
+    )
+
+    button_row = tk.Frame(
+        reports_window,
+        bg=APP_BG
+    )
+
+    button_row.pack(
+        pady=(0, 18)
+    )
+
+    refresh_button = tk.Button(
+        button_row,
+        text="Refresh",
+        command=refresh_reports
+    )
+
+    refresh_button.pack(
+        side="left",
+        padx=8
+    )
+
+    style_button(refresh_button, PRIMARY, PRIMARY_HOVER)
+
+    copy_button = tk.Button(
+        button_row,
+        text="Copy Report",
+        command=copy_selected_report
+    )
+
+    copy_button.pack(
+        side="left",
+        padx=8
+    )
+
+    style_button(copy_button, "#64748b", "#475569")
+
+    close_button = tk.Button(
+        button_row,
+        text="Close",
+        command=reports_window.destroy
+    )
+
+    close_button.pack(
+        side="left",
+        padx=8
+    )
+
+    style_button(close_button, "#475569", "#334155")
+
+    refresh_reports()
 
 
 def build_campaign_report_message(report, report_path=None, live=False):
@@ -2303,6 +2641,25 @@ manage_group_button.pack(
 )
 
 style_button(manage_group_button, PRIMARY, PRIMARY_HOVER)
+
+# =========================
+# POSTING REPORTS BUTTON
+# =========================
+posting_reports_button = tk.Button(
+
+    group_input_frame,
+
+    text="Reports",
+
+    command=open_posting_reports_window
+)
+
+posting_reports_button.pack(
+    side="left",
+    padx=(10, 0)
+)
+
+style_button(posting_reports_button, "#0f766e", "#115e59")
 
 # =========================
 # LOG PANEL
