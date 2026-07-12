@@ -868,6 +868,25 @@ def build_campaign_report_message(report, report_path=None, live=False):
     return message
 
 
+def update_dashboard_report_summary(status=None, report=None):
+    report = report or current_campaign_report
+
+    if status and "dashboard_status_label" in globals():
+        dashboard_status_label.config(text=f"Status: {status}")
+
+    if "dashboard_report_label" not in globals():
+        return
+
+    if report:
+        dashboard_report_label.config(
+            text=(
+                f"Posted: {report.get('posted', 0)} | "
+                f"Failed: {report.get('failed', 0)} | "
+                f"Skipped: {report.get('skipped', 0)}"
+            )
+        )
+
+
 def show_current_campaign_report():
     if not current_campaign_report:
         messagebox.showinfo(
@@ -904,6 +923,7 @@ def finish_campaign_report():
     report_path = save_campaign_report(report)
     report["report_path"] = report_path
     current_campaign_report = None
+    update_dashboard_report_summary("Ready", report)
 
     message = build_campaign_report_message(
         report,
@@ -1761,6 +1781,8 @@ left_frame.pack(
     pady=10
 )
 
+left_frame.pack_propagate(False)
+
 # =========================
 # CENTER PANEL
 # =========================
@@ -1801,9 +1823,161 @@ subtitle_label = tk.Label(
 subtitle_label.pack(pady=(0, 10))
 
 # =========================
-# SIDEBAR SECTIONS
+# SIDEBAR TABS
 # =========================
-campaign_section = create_sidebar_section(left_frame, "Campaign Control")
+sidebar_nav_frame = tk.Frame(
+    left_frame,
+    bg=SURFACE
+)
+
+sidebar_nav_frame.pack(
+    fill="x",
+    padx=14,
+    pady=(0, 8)
+)
+
+sidebar_content_frame = tk.Frame(
+    left_frame,
+    bg=SURFACE
+)
+
+sidebar_content_frame.pack(
+    fill="both",
+    expand=True
+)
+
+sidebar_tabs = {}
+sidebar_tab_buttons = {}
+
+
+def show_sidebar_tab(tab_name):
+    for frame in sidebar_tabs.values():
+        frame.pack_forget()
+
+    sidebar_tabs[tab_name].pack(
+        fill="both",
+        expand=True
+    )
+
+    for name, button in sidebar_tab_buttons.items():
+        if name == tab_name:
+            button.config(bg=PRIMARY, fg="white")
+        else:
+            button.config(bg=SURFACE_ALT, fg=TEXT)
+
+
+def add_sidebar_tab(tab_name):
+    button = tk.Button(
+        sidebar_nav_frame,
+        text=tab_name,
+        command=lambda name=tab_name: show_sidebar_tab(name)
+    )
+
+    button.pack(
+        fill="x",
+        padx=0,
+        pady=3
+    )
+
+    button.config(
+        bg=SURFACE_ALT,
+        fg=TEXT,
+        activebackground="#e2e8f0",
+        activeforeground=TEXT,
+        relief="flat",
+        bd=0,
+        cursor="hand2",
+        font=FONT_BUTTON,
+        padx=12,
+        pady=8,
+        anchor="w"
+    )
+
+    sidebar_tab_buttons[tab_name] = button
+
+    frame = tk.Frame(
+        sidebar_content_frame,
+        bg=SURFACE
+    )
+
+    sidebar_tabs[tab_name] = frame
+    return frame
+
+
+dashboard_tab = add_sidebar_tab("Dashboard")
+post_setup_tab = add_sidebar_tab("Post")
+groups_tab = add_sidebar_tab("Groups")
+tools_tab = add_sidebar_tab("Tools")
+logs_tab = add_sidebar_tab("Logs")
+
+show_sidebar_tab("Dashboard")
+
+# =========================
+# DASHBOARD TAB
+# =========================
+dashboard_section = create_sidebar_section(dashboard_tab, "Dashboard")
+
+dashboard_groups_label = tk.Label(
+    dashboard_section,
+    text="Total Groups: 0",
+    font=FONT_BUTTON,
+    bg=SURFACE,
+    fg=PRIMARY
+)
+
+dashboard_groups_label.pack(
+    anchor="w",
+    padx=14,
+    pady=(0, 8)
+)
+
+dashboard_poster_label = tk.Label(
+    dashboard_section,
+    text="Poster: Not selected",
+    font=FONT_BODY,
+    bg=SURFACE,
+    fg=MUTED,
+    wraplength=380,
+    justify="left"
+)
+
+dashboard_poster_label.pack(
+    anchor="w",
+    padx=14,
+    pady=(0, 8)
+)
+
+dashboard_status_label = tk.Label(
+    dashboard_section,
+    text="Status: Ready",
+    font=FONT_BUTTON,
+    bg=SURFACE,
+    fg=SUCCESS
+)
+
+dashboard_status_label.pack(
+    anchor="w",
+    padx=14,
+    pady=(0, 8)
+)
+
+dashboard_report_label = tk.Label(
+    dashboard_section,
+    text="Posted: 0 | Failed: 0 | Skipped: 0",
+    font=FONT_BODY,
+    bg=SURFACE,
+    fg=MUTED,
+    wraplength=380,
+    justify="left"
+)
+
+dashboard_report_label.pack(
+    anchor="w",
+    padx=14,
+    pady=(0, 12)
+)
+
+campaign_section = create_sidebar_section(dashboard_tab, "Campaign Control")
 
 campaign_actions_frame = tk.Frame(
     campaign_section,
@@ -1816,7 +1990,7 @@ campaign_actions_frame.pack(
     pady=(0, 12)
 )
 
-post_setup_section = create_sidebar_section(left_frame, "Post Setup")
+post_setup_section = create_sidebar_section(post_setup_tab, "Post Setup")
 
 post_type_row = tk.Frame(
     post_setup_section,
@@ -2244,7 +2418,7 @@ selected_poster_label.pack(pady=(4, 12))
 # =========================
 # GROUP COUNT LABEL
 # =========================
-groups_section = create_sidebar_section(left_frame, "Groups")
+groups_section = create_sidebar_section(groups_tab, "Groups")
 
 group_count_label = tk.Label(
     groups_section,
@@ -2294,20 +2468,32 @@ group_input_frame.pack(
 )
 
 # =========================
-# GROUP ENTRY
+# GROUP PASTE BOX
 # =========================
-group_entry = tk.Entry(
+group_entry = tk.Text(
     group_input_frame,
-    width=20,
-    font=("Arial", 11)
+    height=4,
+    width=38,
+    font=("Arial", 11),
+    wrap="word"
 )
 
 group_entry.pack(
-    side="left",
-    padx=(0, 10)
+    fill="x"
 )
 
-style_entry(group_entry)
+style_textbox(group_entry)
+
+group_button_frame = tk.Frame(
+    groups_section,
+    bg=SURFACE
+)
+
+group_button_frame.pack(
+    fill="x",
+    padx=10,
+    pady=(0, 12)
+)
 
 # =========================
 # GROUP MANAGER WINDOW
@@ -2595,6 +2781,31 @@ def clean_duplicate_groups():
             f"Removed {removed_count} duplicate groups."
         )
 
+
+def load_saved_groups():
+
+    if not os.path.exists(GROUPS_FILE):
+        return []
+
+    with open(GROUPS_FILE, "r") as file:
+        return [
+            line.strip()
+            for line in file.readlines()
+            if line.strip()
+        ]
+
+
+def refresh_sidebar_group_list():
+
+    if "sidebar_group_listbox" not in globals():
+        return
+
+    sidebar_group_listbox.delete(0, tk.END)
+
+    for group in load_saved_groups():
+        sidebar_group_listbox.insert(tk.END, group)
+
+
 def update_group_count():
 
     if not os.path.exists(GROUPS_FILE):
@@ -2603,20 +2814,20 @@ def update_group_count():
 
     else:
 
-        with open(GROUPS_FILE, "r") as file:
-
-            groups = [
-
-                line.strip()
-                for line in file.readlines()
-                if line.strip()
-            ]
+        groups = load_saved_groups()
 
         total_groups = len(groups)
 
     group_count_label.config(
         text=f"Total Groups: {total_groups}"
     )
+
+    if "dashboard_groups_label" in globals():
+        dashboard_groups_label.config(
+            text=f"Total Groups: {total_groups}"
+        )
+
+    refresh_sidebar_group_list()
 
 # =========================
 # AUTO REFRESH GROUP COUNT
@@ -2635,7 +2846,7 @@ def auto_refresh_group_count():
 # =========================
 def add_group_link():
 
-    group_link = group_entry.get().strip()
+    group_link = group_entry.get("1.0", tk.END).strip()
 
     if not group_link:
 
@@ -2694,14 +2905,14 @@ def add_group_link():
         f"Added group: {group_link}"
     )
 
-    group_entry.delete(0, tk.END)
+    group_entry.delete("1.0", tk.END)
 
 # =========================
 # ADD GROUP BUTTON
 # =========================
 add_group_button = tk.Button(
 
-    group_input_frame,
+    group_button_frame,
 
     text="+ Add",
 
@@ -2719,7 +2930,7 @@ style_button(add_group_button, SUCCESS, SUCCESS_HOVER)
 # =========================
 manage_group_button = tk.Button(
 
-    group_input_frame,
+    group_button_frame,
 
     text="Manage",
 
@@ -2733,10 +2944,83 @@ manage_group_button.pack(
 
 style_button(manage_group_button, PRIMARY, PRIMARY_HOVER)
 
+refresh_groups_button = tk.Button(
+
+    group_button_frame,
+
+    text="Refresh",
+
+    command=refresh_sidebar_group_list
+)
+
+refresh_groups_button.pack(
+    side="left",
+    padx=(10, 0)
+)
+
+style_button(refresh_groups_button, "#64748b", "#475569")
+
+group_list_label = tk.Label(
+    groups_section,
+    text="Saved Groups",
+    font=FONT_SECTION,
+    bg=SURFACE,
+    fg=TEXT
+)
+
+group_list_label.pack(
+    anchor="w",
+    padx=14,
+    pady=(4, 8)
+)
+
+group_list_frame = tk.Frame(
+    groups_section,
+    bg=SURFACE
+)
+
+group_list_frame.pack(
+    fill="both",
+    expand=True,
+    padx=14,
+    pady=(0, 12)
+)
+
+group_list_scroll = tk.Scrollbar(group_list_frame)
+
+group_list_scroll.pack(
+    side="right",
+    fill="y"
+)
+
+sidebar_group_listbox = tk.Listbox(
+    group_list_frame,
+    font=("Segoe UI", 9),
+    bg=SURFACE_ALT,
+    fg=TEXT,
+    relief="flat",
+    highlightthickness=1,
+    highlightbackground=BORDER,
+    selectbackground=PRIMARY,
+    selectforeground="white",
+    height=10,
+    yscrollcommand=group_list_scroll.set
+)
+
+sidebar_group_listbox.pack(
+    side="left",
+    fill="both",
+    expand=True
+)
+
+group_list_scroll.config(
+    command=sidebar_group_listbox.yview
+)
+
 # =========================
 # TOOLS SECTION
 # =========================
-tools_section = create_sidebar_section(left_frame, "Tools")
+tools_section = create_sidebar_section(tools_tab, "Tools")
 
 tools_row_primary = tk.Frame(
     tools_section,
@@ -2813,7 +3097,7 @@ style_button(about_tool_button, "#475569", "#334155")
 # =========================
 # LOG PANEL
 # =========================
-logs_section = create_sidebar_section(left_frame, "Live Logs")
+logs_section = create_sidebar_section(logs_tab, "Live Logs")
 
 log_label = tk.Label(
     logs_section,
@@ -2855,6 +3139,7 @@ def log_message(message):
 
     current_time = time.strftime("%H:%M:%S")
     record_campaign_log(message)
+    update_dashboard_report_summary()
 
     log_box.insert(
         tk.END,
@@ -2901,6 +3186,7 @@ def start_posting():
         caption_text,
         selected_poster
     )
+    update_dashboard_report_summary("Posting")
 
     log_message(
         f"Selected Mode: {selected_post_type}"
@@ -2974,6 +3260,7 @@ def stop_posting():
     posting_running = False
 
     stop_facebook_posting()
+    update_dashboard_report_summary("Stopping")
 
     if current_campaign_report:
         current_campaign_report["stopped"] = True
@@ -3047,6 +3334,11 @@ def select_poster(path, frame):
         text=f"Selected: {filename}"
     )
 
+    if "dashboard_poster_label" in globals():
+        dashboard_poster_label.config(
+            text=f"Poster: {filename}"
+        )
+
     update_preview(path)
 
     log_message(
@@ -3075,6 +3367,11 @@ def clear_poster_selection():
     selected_poster_label.config(
         text="No poster selected"
     )
+
+    if "dashboard_poster_label" in globals():
+        dashboard_poster_label.config(
+            text="Poster: Not selected"
+        )
 
     preview_label.config(
         image="",
