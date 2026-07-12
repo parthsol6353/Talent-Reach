@@ -7,6 +7,7 @@ from tkinter import messagebox
 import pandas as pd
 import time
 from datetime import datetime
+from error_report import create_error_report
 
 CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQoK_1WOIR2MnFYlDGwyNXH9bXUC3UPPmrGUHWBtQpziRIEUoM5NDSC-NV5N9ZF377QHe7F1RDwDNpu/pub?output=csv"
 
@@ -118,9 +119,25 @@ def login():
 
     except Exception as e:
 
+        report = create_error_report(
+            e,
+            "Login / startup",
+            {
+                "username": username
+            }
+        )
+
+        try:
+            login_root.clipboard_clear()
+            login_root.clipboard_append(report["text"])
+        except Exception:
+            pass
+
         messagebox.showerror(
             "Error",
-            str(e)
+            f"{str(e)}\n\n"
+            f"Error Code: {report['code']}\n"
+            "The error report has been copied. Please send this code/report to support."
         )
 
 

@@ -6,6 +6,9 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from PIL import Image, ImageTk
 import os
+import json
+import re
+import subprocess
 import threading
 import time
 import shutil
@@ -14,6 +17,17 @@ from fb_engine import (
     start_facebook_posting,
     stop_facebook_posting
 )
+from app_paths import (
+    APP_DIR,
+    USER_DATA_DIR,
+    data_file,
+    ensure_user_data,
+    posters_dir
+)
+from error_report import create_error_report
+from version import APP_VERSION
+
+ensure_user_data()
 
 # =========================
 # MAIN WINDOW
@@ -104,6 +118,65 @@ def style_entry(entry):
     )
 
 
+def copy_text_to_clipboard(text):
+    root.clipboard_clear()
+    root.clipboard_append(text)
+
+
+def show_error_report(title, error, context, extra_details=None):
+    report = create_error_report(
+        error,
+        context,
+        extra_details
+    )
+
+    show_saved_error_report(
+        title,
+        error,
+        report
+    )
+
+    return report
+
+
+def show_saved_error_report(title, error, report):
+    try:
+        copy_text_to_clipboard(report["text"])
+    except Exception:
+        pass
+
+    message = (
+        f"{error}\n\n"
+        f"Error Code: {report['code']}\n"
+        f"Saved Report: {report['path']}\n\n"
+        "The report has been copied. Please send this code/report to support."
+    )
+
+    messagebox.showerror(
+        title,
+        message
+    )
+
+
+def open_support_report():
+    report = create_error_report(
+        None,
+        "Manual support request"
+    )
+
+    try:
+        copy_text_to_clipboard(report["text"])
+    except Exception:
+        pass
+
+    messagebox.showinfo(
+        "Support Report",
+        f"Support Code: {report['code']}\n"
+        f"Saved Report: {report['path']}\n\n"
+        "The support report has been copied. Send it to support with your issue details."
+    )
+
+
 def style_textbox(textbox, bg=SURFACE_ALT, fg=TEXT):
     textbox.config(
         bg=bg,
@@ -133,6 +206,555 @@ posting_running = False
 
 poster_images = []
 
+APP_STATE_FILE = data_file("app_state.json")
+GROUPS_FILE = data_file("groups.txt")
+SETTINGS_FILE = data_file("settings.py")
+OCR_TEMP_FILE = data_file("_ocr_input.png")
+
+DEFAULT_CAPTION = """Hiring Alert - Ahmedabad
+
+Freshers can apply
+Immediate joining
+
+DM or WhatsApp: 6354152448
+
+#AhmedabadJobs #HiringNow"""
+
+
+def load_app_state():
+    if not os.path.exists(APP_STATE_FILE):
+        return {}
+
+    try:
+        with open(APP_STATE_FILE, "r") as file:
+            return json.load(file)
+
+    except Exception:
+        return {}
+
+
+def save_app_state(state):
+    try:
+        with open(APP_STATE_FILE, "w") as file:
+            json.dump(state, file, indent=4)
+
+    except Exception as e:
+        if "log_message" in globals():
+            log_message(f"Could not save app state: {e}")
+        else:
+            print(f"Could not save app state: {e}")
+
+
+def load_last_caption():
+    state = load_app_state()
+    return state.get("last_caption", DEFAULT_CAPTION)
+
+
+def save_last_caption(caption_text):
+    state = load_app_state()
+    state["last_caption"] = caption_text
+    save_app_state(state)
+
+
+def poster_keywords_from_path(path):
+    if not path:
+        return "Hiring Opportunity"
+
+    name = os.path.splitext(os.path.basename(path))[0]
+    name = re.sub(r"\bwhatsapp\b|\bimage\b|\bat\b|\bpm\b|\bam\b", " ", name, flags=re.I)
+    name = re.sub(r"\d{2,4}[-_. ]\d{1,2}[-_. ]\d{1,4}", " ", name)
+    name = re.sub(r"\d{1,2}[-_. ]\d{1,2}[-_. ]\d{1,2}", " ", name)
+    name = re.sub(r"[^A-Za-z0-9]+", " ", name).strip()
+
+    if not name:
+        return "Hiring Opportunity"
+
+    return " ".join(word.capitalize() for word in name.split())
+
+
+def extract_contact(text):
+    mobile_match = re.search(
+        r"(?:\+91[\s-]?)?([6-9]\d[\d\s-]{7,}\d)",
+        text
+    )
+
+    if mobile_match:
+        digits = re.sub(r"\D", "", mobile_match.group(1))
+
+        if len(digits) >= 10:
+            return digits[-10:]
+
+    match = re.search(r"(\+?\d[\d\s-]{8,}\d)", text)
+
+    if not match:
+        return "6354152448"
+
+    return re.sub(r"\s+", "", match.group(1))
+
+
+def extract_location(text, fallback="Ahmedabad"):
+    known_locations = [
+        "Ahmedabad",
+        "Gandhinagar",
+        "Surat",
+        "Vadodara",
+        "Rajkot",
+        "Mumbai",
+        "Pune",
+        "Delhi"
+    ]
+
+    for location in known_locations:
+        if re.search(rf"\b{re.escape(location)}\b", text, re.I):
+            return location
+
+    return fallback
+
+
+def find_tesseract_executable():
+    candidates = [
+        "tesseract",
+        os.path.join(APP_DIR, "tesseract", "tesseract.exe"),
+        os.path.join(APP_DIR, "_internal", "tesseract", "tesseract.exe"),
+        os.path.join(USER_DATA_DIR, "tesseract", "tesseract.exe"),
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+        r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"
+    ]
+
+    for candidate in candidates:
+        resolved = shutil.which(candidate)
+
+        if resolved:
+            return resolved
+
+        if os.path.exists(candidate):
+            return candidate
+
+    return None
+
+
+def prepare_image_for_ocr(image_path):
+    image = Image.open(image_path)
+    image = image.convert("L")
+
+    width, height = image.size
+    scale = max(2, min(4, 1800 // max(width, 1)))
+    image = image.resize(
+        (width * scale, height * scale),
+        Image.Resampling.LANCZOS
+    )
+
+    image = image.point(lambda pixel: 255 if pixel > 165 else 0)
+    temp_path = os.path.abspath(OCR_TEMP_FILE)
+    image.save(temp_path)
+
+    return temp_path
+
+
+def extract_text_from_poster(image_path):
+    tesseract_path = find_tesseract_executable()
+
+    if not tesseract_path:
+        return "", "Tesseract OCR is not installed."
+
+    temp_path = None
+
+    try:
+        temp_path = prepare_image_for_ocr(image_path)
+
+        result = subprocess.run(
+            [
+                tesseract_path,
+                temp_path,
+                "stdout",
+                "-l",
+                "eng",
+                "--psm",
+                "6"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+
+        if result.returncode != 0:
+            return "", result.stderr.strip() or "OCR failed."
+
+        text = result.stdout.strip()
+        text = clean_ocr_text(text)
+
+        if not text:
+            return "", "OCR did not find readable text."
+
+        return text, ""
+
+    except Exception as e:
+        return "", str(e)
+
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except Exception:
+                pass
+
+
+def clean_ocr_text(text):
+    replacements = {
+        "Â©": " ",
+        "Â®": " ",
+        "Â": " ",
+        "©": " ",
+        "®": " ",
+        "|": " ",
+        "•": " ",
+        "¢": " ",
+        "€": " ",
+        "™": " "
+    }
+
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    text = re.sub(r"[^\S\n]+", " ", text)
+    text = re.sub(r"\s+([,./:-])", r"\1", text)
+    text = re.sub(r"([,./:-])\s+", r"\1 ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+
+    return text.strip()
+
+
+def clean_detail_value(value):
+    value = clean_ocr_text(value or "")
+    value = re.sub(r"\b(REQUIREMENT|QUALIFICATION|SALARY|SHIFT|BENEFITS?)\b", " ", value, flags=re.I)
+    value = re.sub(r"\s{2,}", " ", value).strip(" -:/")
+
+    return value
+
+
+def find_line_value(text, keywords):
+    lines = [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip()
+    ]
+
+    for index, line in enumerate(lines):
+        lower_line = line.lower()
+
+        if any(keyword in lower_line for keyword in keywords):
+            if ":" in line:
+                value = clean_detail_value(line.split(":", 1)[1])
+
+                if value:
+                    return value
+
+            if index + 1 < len(lines):
+                return clean_detail_value(lines[index + 1])
+
+            return clean_detail_value(line)
+
+    return ""
+
+
+def extract_qualification(text):
+    if re.search(r"12\s*th\s*pass", text, re.I) and re.search(r"any\s+graduate", text, re.I):
+        return "12th Pass / Any Graduate"
+
+    value = find_line_value(
+        text,
+        ["qualification", "eligible", "education"]
+    )
+
+    value = re.split(
+        r"\b(requirement|excellent|communication|salary|shift|working|benefit)\b",
+        value,
+        flags=re.I
+    )[0]
+
+    return clean_detail_value(value)
+
+
+def extract_requirement(text):
+    if re.search(r"excellent\s+english\s+communication", text, re.I):
+        return "Excellent English Communication"
+
+    if re.search(r"english\s+communication", text, re.I):
+        return "English Communication"
+
+    value = find_line_value(
+        text,
+        ["requirement", "communication", "english"]
+    )
+
+    value = re.split(
+        r"\b(qualification|salary|shift|working|benefit|12th|graduate)\b",
+        value,
+        flags=re.I
+    )[0]
+
+    return clean_detail_value(value)
+
+
+def extract_working_days(text):
+    if re.search(r"5\s*days?\s*working|5\s*days", text, re.I):
+        return "5 Days Working"
+
+    return clean_detail_value(
+        find_line_value(
+            text,
+            ["working days", "days working"]
+        )
+    )
+
+
+def extract_shift(text):
+    if re.search(r"24\s*/\s*7.*rotational", text, re.I):
+        return "24/7 Rotational Shift"
+
+    if re.search(r"rotational\s+shift", text, re.I):
+        return "Rotational Shift"
+
+    return clean_detail_value(
+        find_line_value(
+            text,
+            ["shift", "rotational", "timing"]
+        )
+    )
+
+
+def extract_salary(text):
+    salary_line = find_line_value(
+        text,
+        ["salary", "ctc", "package"]
+    )
+
+    if salary_line:
+        match = re.search(
+            r"(?:rs\.?|₹|inr)?\s*[\d,]{2,}(?:\s*[-–]\s*(?:rs\.?|₹|inr)?\s*[\d,]{2,})?",
+            salary_line,
+            re.I
+        )
+
+        if match:
+            salary = match.group(0).strip()
+
+            if len(re.sub(r"\D", "", salary)) >= 4:
+                if not salary.startswith("₹") and "rs" not in salary.lower() and "inr" not in salary.lower():
+                    salary = f"₹{salary}"
+
+                return salary
+
+    match = re.search(
+        r"(?:rs\.?|₹|inr)\s*[\d,]{2,}(?:\s*[-–]\s*(?:rs\.?|₹|inr)?\s*[\d,]{2,})?",
+        text,
+        re.I
+    )
+
+    if not match:
+        return ""
+
+    salary = match.group(0).strip()
+
+    if len(re.sub(r"\D", "", salary)) < 4:
+        return ""
+
+    if not salary.startswith("₹") and "rs" not in salary.lower() and "inr" not in salary.lower():
+        salary = f"₹{salary}"
+
+    return salary
+
+
+def extract_role_from_ocr(text, fallback):
+    role_patterns = [
+        r"(international\s+chat\s+process)",
+        r"(chat\s+process)",
+        r"(customer\s+support)",
+        r"(telecaller)",
+        r"(sales\s+executive)",
+        r"(back\s+office)",
+        r"(data\s+entry)"
+    ]
+
+    for pattern in role_patterns:
+        match = re.search(pattern, text, re.I)
+
+        if match:
+            return " ".join(
+                word.capitalize()
+                for word in match.group(1).split()
+            )
+
+    return fallback
+
+
+def poster_details_from_ocr(ocr_text, fallback_role, current_caption):
+    combined_text = f"{ocr_text}\n{current_caption}"
+
+    details = {
+        "role": extract_role_from_ocr(ocr_text, fallback_role),
+        "location": extract_location(combined_text),
+        "contact": extract_contact(combined_text),
+        "salary": extract_salary(ocr_text),
+        "qualification": extract_qualification(ocr_text),
+        "requirement": extract_requirement(ocr_text),
+        "working_days": extract_working_days(ocr_text),
+        "shift": extract_shift(ocr_text),
+        "benefits": []
+    }
+
+    benefit_keywords = [
+        "accommodation",
+        "travel",
+        "reimbursement",
+        "outstation",
+        "benefits"
+    ]
+
+    for keyword in benefit_keywords:
+        if re.search(rf"\b{re.escape(keyword)}\b", ocr_text, re.I):
+            details["benefits"].append(keyword.capitalize())
+
+    details["benefits"] = list(dict.fromkeys(details["benefits"]))
+
+    return details
+
+
+def build_caption_options():
+    current_caption = writeup_text.get("1.0", tk.END).strip()
+    poster_title_text = poster_keywords_from_path(selected_poster)
+    ocr_text, ocr_error = extract_text_from_poster(selected_poster)
+    details = poster_details_from_ocr(
+        ocr_text,
+        poster_title_text,
+        current_caption
+    )
+    location = details["location"]
+    contact = details["contact"]
+    role = details["role"]
+    salary = details["salary"]
+    qualification = details["qualification"]
+    requirement = details["requirement"]
+    working_days = details["working_days"]
+    shift = details["shift"]
+    benefits = details["benefits"]
+
+    if role.lower() in ["hiring opportunity", "poster"]:
+        role = "Hiring Opportunity"
+
+    detail_lines = [
+        f"Role: {role}",
+        f"Location: {location}"
+    ]
+
+    if salary:
+        detail_lines.append(f"Salary: {salary}")
+
+    if qualification:
+        detail_lines.append(f"Qualification: {qualification}")
+
+    if requirement:
+        detail_lines.append(f"Requirement: {requirement}")
+
+    if working_days:
+        detail_lines.append(f"Working Days: {working_days}")
+
+    if shift:
+        detail_lines.append(f"Shift: {shift}")
+
+    if benefits:
+        detail_lines.append(f"Benefits: {', '.join(benefits)}")
+
+    detail_block = "\n".join(detail_lines)
+    human_detail_lines = [
+        f"Role: {role}",
+        f"Location: {location}"
+    ]
+
+    if salary:
+        human_detail_lines.append(f"Salary: {salary}")
+
+    if qualification:
+        human_detail_lines.append(f"Eligibility: {qualification}")
+
+    if requirement:
+        human_detail_lines.append(f"Requirement: {requirement}")
+
+    if working_days:
+        human_detail_lines.append(working_days)
+
+    if shift:
+        human_detail_lines.append(shift)
+
+    if benefits:
+        human_detail_lines.append(f"Benefits: {', '.join(benefits)}")
+
+    human_detail_block = "\n".join(human_detail_lines)
+    ocr_label = "OCR Text" if ocr_text else "OCR Unavailable"
+    ocr_caption = ocr_text if ocr_text else ocr_error
+
+    return [
+        (
+            "Professional",
+            f"""Hiring Alert - {location}
+
+We are hiring for {role}.
+
+{human_detail_block}
+
+Call/WhatsApp: {contact}
+
+#Hiring #Jobs #AhmedabadJobs #CareerOpportunity"""
+        ),
+        (
+            "Short",
+            f"""Hiring Now - {location}
+
+{detail_block}
+
+Contact: {contact}
+
+#HiringNow #Jobs #Ahmedabad"""
+        ),
+        (
+            "Friendly",
+            f"""Looking for a new job opportunity?
+
+We are hiring for {role} in {location}.
+
+{detail_block}
+
+DM or WhatsApp: {contact}
+
+#JobOpening #FreshersJobs #AhmedabadJobs"""
+        ),
+        (
+            "Urgent",
+            f"""Urgent Hiring - {location}
+
+{detail_block}
+Limited openings available
+
+Call/WhatsApp: {contact}
+
+#UrgentHiring #HiringNow #Jobs"""
+        ),
+        (
+            "Symbols",
+            f"""Hiring Alert - {location}
+
+{detail_block}
+
+Phone/WhatsApp: {contact}
+
+#AhmedabadJobs #HiringNow #FreshersJobs"""
+        ),
+        (
+            ocr_label,
+            ocr_caption
+        )
+    ]
+
 # =========================
 # SETTINGS FUNCTIONS
 # =========================
@@ -140,10 +762,10 @@ def load_settings():
 
     settings = {}
 
-    if not os.path.exists("settings.py"):
+    if not os.path.exists(SETTINGS_FILE):
         return settings
 
-    with open("settings.py", "r") as file:
+    with open(SETTINGS_FILE, "r") as file:
 
         lines = file.readlines()
 
@@ -228,7 +850,7 @@ RANDOM_DELAY_MIN = 2
 RANDOM_DELAY_MAX = 5
 '''
 
-    with open("settings.py", "w") as file:
+    with open(SETTINGS_FILE, "w") as file:
 
         file.write(settings_content)
 
@@ -397,9 +1019,10 @@ def open_settings_window():
 
         except Exception as e:
 
-            messagebox.showerror(
-                "Error",
-                str(e)
+            show_error_report(
+                "Settings Error",
+                e,
+                "Saving automation settings"
             )
 
     save_button = tk.Button(
@@ -465,7 +1088,7 @@ title_label.pack(pady=15)
 
 subtitle_label = tk.Label(
     left_frame,
-    text="Social Hiring Campaign Manager\nVersion 1.0",
+    text=f"Social Hiring Campaign Manager\nVersion {APP_VERSION}",
     font=FONT_BODY,
     fg=MUTED,
     bg=SURFACE
@@ -534,7 +1157,7 @@ def show_about():
 
         "Talent Reach\n\n"
         "Social Hiring Campaign Manager\n\n"
-        "Version 1.0\n\n"
+        f"Version {APP_VERSION}\n\n"
         "Developed by Parth Solanki"
 
     )
@@ -561,6 +1184,28 @@ about_button.pack(
 about_button.config(text="About")
 style_button(about_button, "#475569", "#334155")
 
+support_button = tk.Button(
+
+    post_type_row,
+
+    text="SUPPORT",
+
+    bg="#555555",
+    fg="white",
+
+    font=("Arial", 9, "bold"),
+
+    command=open_support_report
+)
+
+support_button.pack(
+    side="right",
+    padx=(0, 5)
+)
+
+support_button.config(text="Support")
+style_button(support_button, "#0f766e", "#115e59")
+
 # =========================
 # POST TYPE DROPDOWN
 # =========================
@@ -584,8 +1229,182 @@ post_type.pack(
 # =========================
 # WRITEUP BOX
 # =========================
-writeup_label = tk.Label(
+def open_caption_generator():
+    if not selected_poster:
+        messagebox.showerror(
+            "Error",
+            "Please select a poster first."
+        )
+        return
+
+    caption_options = build_caption_options()
+
+    generator_window = tk.Toplevel(root)
+    generator_window.title("AI Caption Generator")
+    generator_window.geometry("860x620")
+    generator_window.minsize(760, 560)
+    generator_window.configure(bg=APP_BG)
+
+    title = tk.Label(
+        generator_window,
+        text="AI Caption Generator",
+        font=("Segoe UI", 18, "bold"),
+        bg=APP_BG,
+        fg=TEXT
+    )
+
+    title.pack(
+        anchor="w",
+        padx=24,
+        pady=(22, 4)
+    )
+
+    poster_label = tk.Label(
+        generator_window,
+        text=f"Poster: {os.path.basename(selected_poster)}",
+        font=FONT_BODY,
+        bg=APP_BG,
+        fg=MUTED
+    )
+
+    poster_label.pack(
+        anchor="w",
+        padx=24,
+        pady=(0, 14)
+    )
+
+    body_frame = tk.Frame(
+        generator_window,
+        bg=APP_BG
+    )
+
+    body_frame.pack(
+        fill="both",
+        expand=True,
+        padx=24,
+        pady=8
+    )
+
+    option_list = tk.Listbox(
+        body_frame,
+        width=22,
+        font=FONT_BODY,
+        bg=SURFACE,
+        fg=TEXT,
+        selectbackground=PRIMARY,
+        selectforeground="white",
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=BORDER,
+        exportselection=False
+    )
+
+    option_list.pack(
+        side="left",
+        fill="y",
+        padx=(0, 14)
+    )
+
+    preview_text = tk.Text(
+        body_frame,
+        height=18,
+        wrap="word"
+    )
+
+    preview_text.pack(
+        side="left",
+        fill="both",
+        expand=True
+    )
+
+    style_textbox(preview_text, SURFACE, TEXT)
+
+    for label, _caption in caption_options:
+        option_list.insert(tk.END, label)
+
+    def show_selected_caption(event=None):
+        selected = option_list.curselection()
+
+        if not selected:
+            return
+
+        _label, caption = caption_options[selected[0]]
+        preview_text.delete("1.0", tk.END)
+        preview_text.insert("1.0", caption)
+
+    def use_selected_caption():
+        caption = preview_text.get("1.0", tk.END).strip()
+
+        if not caption:
+            messagebox.showerror(
+                "Error",
+                "Please select a caption option."
+            )
+            return
+
+        writeup_text.delete("1.0", tk.END)
+        writeup_text.insert("1.0", caption)
+        save_last_caption(caption)
+        log_message("AI caption added to caption box.")
+        generator_window.destroy()
+
+    option_list.bind(
+        "<<ListboxSelect>>",
+        show_selected_caption
+    )
+
+    button_row = tk.Frame(
+        generator_window,
+        bg=APP_BG
+    )
+
+    button_row.pack(
+        pady=(8, 22)
+    )
+
+    use_button = tk.Button(
+        button_row,
+        text="Use Caption",
+        command=use_selected_caption
+    )
+
+    use_button.pack(
+        side="left",
+        padx=8
+    )
+
+    style_button(use_button, PRIMARY, PRIMARY_HOVER)
+
+    close_button = tk.Button(
+        button_row,
+        text="Close",
+        command=generator_window.destroy
+    )
+
+    close_button.pack(
+        side="left",
+        padx=8
+    )
+
+    style_button(close_button, "#64748b", "#475569")
+
+    option_list.selection_set(0)
+    show_selected_caption()
+
+
+writeup_header_frame = tk.Frame(
     left_frame,
+    bg=SURFACE
+)
+
+writeup_header_frame.pack(
+    fill="x",
+    padx=20,
+    pady=(20, 0)
+)
+
+writeup_label = tk.Label(
+    writeup_header_frame,
     text="Writeup / Caption",
     font=FONT_SECTION,
     bg=SURFACE,
@@ -593,10 +1412,21 @@ writeup_label = tk.Label(
 )
 
 writeup_label.pack(
+    side="left",
     anchor="w",
-    padx=20,
-    pady=(20, 0)
 )
+
+generate_caption_button = tk.Button(
+    writeup_header_frame,
+    text="Generate Caption",
+    command=open_caption_generator
+)
+
+generate_caption_button.pack(
+    side="right"
+)
+
+style_button(generate_caption_button, "#7c3aed", "#6d28d9")
 
 writeup_text = tk.Text(
     left_frame,
@@ -646,14 +1476,7 @@ writeup_scroll.config(
 
 writeup_text.insert(
     "1.0",
-    """Hiring Alert – Ahmedabad
-
-Freshers can apply
-Immediate joining
-
-DM or WhatsApp: 6354152448
-
-#AhmedabadJobs #HiringNow"""
+    load_last_caption()
 )
 
 # =========================
@@ -833,10 +1656,10 @@ def open_group_manager():
 
         group_listbox.delete(0, tk.END)
 
-        if not os.path.exists("groups.txt"):
+        if not os.path.exists(GROUPS_FILE):
             return
 
-        with open("groups.txt", "r") as file:
+        with open(GROUPS_FILE, "r") as file:
 
             groups = [
 
@@ -889,7 +1712,7 @@ def open_group_manager():
         if not confirm:
             return
 
-        with open("groups.txt", "r") as file:
+        with open(GROUPS_FILE, "r") as file:
 
             groups = [
 
@@ -903,7 +1726,7 @@ def open_group_manager():
             if g != group_link
         ]
 
-        with open("groups.txt", "w") as file:
+        with open(GROUPS_FILE, "w") as file:
 
             for group in groups:
 
@@ -988,10 +1811,10 @@ def open_group_manager():
 # =========================
 def clean_duplicate_groups():
 
-    if not os.path.exists("groups.txt"):
+    if not os.path.exists(GROUPS_FILE):
         return
 
-    with open("groups.txt", "r") as file:
+    with open(GROUPS_FILE, "r") as file:
 
         groups = [
 
@@ -1003,7 +1826,7 @@ def clean_duplicate_groups():
     # Remove duplicates while keeping order
     unique_groups = list(dict.fromkeys(groups))
 
-    with open("groups.txt", "w") as file:
+    with open(GROUPS_FILE, "w") as file:
 
         for group in unique_groups:
 
@@ -1019,13 +1842,13 @@ def clean_duplicate_groups():
 
 def update_group_count():
 
-    if not os.path.exists("groups.txt"):
+    if not os.path.exists(GROUPS_FILE):
 
         total_groups = 0
 
     else:
 
-        with open("groups.txt", "r") as file:
+        with open(GROUPS_FILE, "r") as file:
 
             groups = [
 
@@ -1077,12 +1900,12 @@ def add_group_link():
 
         return
 
-    if not os.path.exists("groups.txt"):
+    if not os.path.exists(GROUPS_FILE):
 
-        open("groups.txt", "w").close()
+        open(GROUPS_FILE, "w").close()
 
     # Read existing groups
-    with open("groups.txt", "r") as file:
+    with open(GROUPS_FILE, "r") as file:
 
         existing_groups = [
 
@@ -1106,7 +1929,7 @@ def add_group_link():
         return
 
     # Add group
-    with open("groups.txt", "a") as file:
+    with open(GROUPS_FILE, "a") as file:
 
         file.write(group_link + "\n")
 
@@ -1223,6 +2046,8 @@ def start_posting():
         tk.END
     ).strip()
 
+    save_last_caption(caption_text)
+
     if selected_post_type == "Image + Caption":
 
         if not selected_poster:
@@ -1253,6 +2078,33 @@ def start_posting():
                 selected_poster,
                 log_message
 
+            )
+
+        except Exception as e:
+
+            report_details = {
+                "post_type": selected_post_type,
+                "selected_poster": selected_poster or "",
+                "caption_length": len(caption_text)
+            }
+
+            report = create_error_report(
+                e,
+                "Posting automation",
+                report_details
+            )
+
+            log_message(
+                f"Automation error. Error Code: {report['code']}"
+            )
+
+            root.after(
+                0,
+                lambda: show_saved_error_report(
+                    "Automation Error",
+                    e,
+                    report
+                )
             )
 
         finally:
@@ -1394,7 +2246,7 @@ def upload_new_poster():
     if not file_path:
         return
 
-    posters_folder = "posters"
+    posters_folder = posters_dir()
 
     if not os.path.exists(posters_folder):
 
@@ -1482,7 +2334,7 @@ def refresh_gallery():
 # =========================
 def load_posters():
 
-    posters_folder = "posters"
+    posters_folder = posters_dir()
 
     if not os.path.exists(posters_folder):
         return

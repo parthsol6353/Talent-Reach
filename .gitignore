@@ -4,11 +4,14 @@ __pycache__/
 build*/
 dist*/
 *.exe
+installer/output/
 
 decompiled_initial_attempt/
 initial_before_codex/
 
 post_history.json
+app_state.json
+_ocr_input.png
 groups.txt
 
 posters/*

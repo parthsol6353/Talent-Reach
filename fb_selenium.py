@@ -10,7 +10,11 @@ import time
 
 from selenium.webdriver.common.by import By
 
+from app_paths import data_file, ensure_user_data
 from chrome_driver import create_chrome_driver
+
+ensure_user_data()
+
 from settings import *
 
 
@@ -21,14 +25,16 @@ def run_writeup_engine(
 ):
     log_callback("WRITEUP ENGINE STARTED")
 
-    with open("groups.txt", "r") as file:
+    groups_file = data_file("groups.txt")
+
+    with open(groups_file, "r") as file:
         groups = [
             line.strip().rstrip("/")
             for line in file.readlines()
             if line.strip()
         ]
 
-    history_file = "post_history.json"
+    history_file = data_file("post_history.json")
 
     if not os.path.exists(history_file):
         with open(history_file, "w") as f:
