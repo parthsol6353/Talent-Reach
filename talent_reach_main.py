@@ -1165,7 +1165,7 @@ def open_settings_window():
 
     settings_window.title("Automation Settings")
 
-    settings_window.geometry("540x740")
+    settings_window.geometry("500x650")
 
     settings_window.configure(bg=APP_BG)
 
@@ -1262,78 +1262,6 @@ def open_settings_window():
 
         entries[key] = entry
 
-    url_row = tk.Frame(
-        form_frame,
-        bg=APP_BG
-    )
-
-    url_row.pack(
-        fill="x",
-        pady=10,
-        padx=20
-    )
-
-    url_label = tk.Label(
-        url_row,
-        text="Google Sheets Report URL",
-        width=25,
-        anchor="w",
-        font=FONT_BODY,
-        bg=APP_BG,
-        fg=MUTED
-    )
-
-    url_label.pack(side="left")
-
-    support_url_entry = tk.Entry(
-        url_row,
-        width=28,
-        font=FONT_BODY
-    )
-
-    support_url_entry.pack(side="left")
-    style_entry(support_url_entry)
-    support_url_entry.insert(
-        0,
-        settings.get("SUPPORT_REPORT_WEBHOOK_URL", "")
-    )
-
-    update_repo_row = tk.Frame(
-        form_frame,
-        bg=APP_BG
-    )
-
-    update_repo_row.pack(
-        fill="x",
-        pady=10,
-        padx=20
-    )
-
-    update_repo_label = tk.Label(
-        update_repo_row,
-        text="Update GitHub Repo",
-        width=25,
-        anchor="w",
-        font=FONT_BODY,
-        bg=APP_BG,
-        fg=MUTED
-    )
-
-    update_repo_label.pack(side="left")
-
-    update_repo_entry = tk.Entry(
-        update_repo_row,
-        width=28,
-        font=FONT_BODY
-    )
-
-    update_repo_entry.pack(side="left")
-    style_entry(update_repo_entry)
-    update_repo_entry.insert(
-        0,
-        settings.get("UPDATE_GITHUB_REPO", "parthsol6353/Talent-Reach-Downloads")
-    )
-
     # =========================
     # SAVE BUTTON
     # =========================
@@ -1373,9 +1301,9 @@ def open_settings_window():
 
                 numeric_settings["GROUP_LOAD_WAIT"],
 
-                support_url_entry.get().strip(),
+                settings.get("SUPPORT_REPORT_WEBHOOK_URL", ""),
 
-                update_repo_entry.get().strip() or "parthsol6353/Talent-Reach-Downloads"
+                settings.get("UPDATE_GITHUB_REPO", "parthsol6353/Talent-Reach-Downloads")
 
             )
 
