@@ -165,7 +165,8 @@ def show_saved_error_report(title, error, report):
 def open_support_report():
     report = create_error_report(
         None,
-        "Manual support request"
+        "Manual support request",
+        submit=False
     )
 
     try:
@@ -330,6 +331,49 @@ def style_label(label, bg=SURFACE, fg=TEXT):
         fg=fg
     )
 
+
+def create_sidebar_section(parent, title):
+    section = tk.Frame(
+        parent,
+        bg=SURFACE,
+        highlightbackground=BORDER,
+        highlightthickness=1
+    )
+
+    section.pack(
+        fill="x",
+        padx=18,
+        pady=(8, 10)
+    )
+
+    header = tk.Label(
+        section,
+        text=title,
+        font=FONT_SECTION,
+        bg=SURFACE,
+        fg=TEXT
+    )
+
+    header.pack(
+        anchor="w",
+        padx=14,
+        pady=(12, 8)
+    )
+
+    return section
+
+
+def pack_sidebar_button(button):
+    button.pack(
+        side="left",
+        fill="x",
+        expand=True,
+        padx=4,
+        pady=4
+    )
+
+    return button
+
 # =========================
 # GLOBAL VARIABLES
 # =========================
@@ -482,6 +526,16 @@ def format_report_date(report):
     return report.get("finished_at") or report.get("started_at") or "Unknown"
 
 
+def split_report_datetime(report):
+    report_datetime = format_report_date(report)
+
+    if " " not in report_datetime:
+        return report_datetime, ""
+
+    report_date, report_time = report_datetime.split(" ", 1)
+    return report_date, report_time
+
+
 def open_posting_reports_window():
     reports_window = tk.Toplevel(root)
     reports_window.title("Posting Reports")
@@ -540,6 +594,7 @@ def open_posting_reports_window():
 
     columns = (
         "date",
+        "time",
         "status",
         "total",
         "posted",
@@ -556,7 +611,8 @@ def open_posting_reports_window():
     )
 
     column_settings = {
-        "date": ("Date / Time", 155),
+        "date": ("Date", 105),
+        "time": ("Time", 90),
         "status": ("Status", 80),
         "total": ("Total", 60),
         "posted": ("Posted", 70),
@@ -620,8 +676,11 @@ def open_posting_reports_window():
         return "Stopped" if report.get("stopped") else "Completed"
 
     def build_detail_text(report):
+        report_date, report_time = split_report_datetime(report)
+
         lines = [
-            f"Date / Time: {format_report_date(report)}",
+            f"Date: {report_date}",
+            f"Time: {report_time}",
             f"Status: {report_status(report)}",
             f"Post Type: {report.get('post_type', '')}",
             f"Poster: {os.path.basename(report.get('poster', '')) if report.get('poster') else ''}",
@@ -658,11 +717,14 @@ def open_posting_reports_window():
         reports = load_posting_reports()
 
         for report in reports:
+            report_date, report_time = split_report_datetime(report)
+
             row_id = report_tree.insert(
                 "",
                 "end",
                 values=(
-                    format_report_date(report),
+                    report_date,
+                    report_time,
                     report_status(report),
                     report.get("total_groups", 0),
                     report.get("posted", 0),
@@ -1689,7 +1751,7 @@ def open_settings_window():
 left_frame = tk.Frame(
     root,
     bg=SURFACE,
-    width=420
+    width=460
 )
 
 left_frame.pack(
@@ -1739,17 +1801,32 @@ subtitle_label = tk.Label(
 subtitle_label.pack(pady=(0, 10))
 
 # =========================
-# POST TYPE ROW
+# SIDEBAR SECTIONS
 # =========================
+campaign_section = create_sidebar_section(left_frame, "Campaign Control")
+
+campaign_actions_frame = tk.Frame(
+    campaign_section,
+    bg=SURFACE
+)
+
+campaign_actions_frame.pack(
+    fill="x",
+    padx=10,
+    pady=(0, 12)
+)
+
+post_setup_section = create_sidebar_section(left_frame, "Post Setup")
+
 post_type_row = tk.Frame(
-    left_frame,
+    post_setup_section,
     bg=SURFACE
 )
 
 post_type_row.pack(
     fill="x",
-    padx=20,
-    pady=(10, 0)
+    padx=14,
+    pady=(0, 4)
 )
 
 # =========================
@@ -1757,13 +1834,15 @@ post_type_row.pack(
 # =========================
 post_type_label = tk.Label(
     post_type_row,
-    text="Select Post Type",
+    text="Post Type",
     font=FONT_SECTION,
     bg=SURFACE,
     fg=TEXT
 )
 
-post_type_label.pack(side="left")
+post_type_label.pack(
+    side="left"
+)
 
 # =========================
 # SETTINGS BUTTON
@@ -1788,6 +1867,7 @@ settings_button.pack(
 
 settings_button.config(text="Settings")
 style_button(settings_button, INK, "#263244")
+settings_button.pack_forget()
 # =========================
 # ABOUT WINDOW
 # =========================
@@ -1825,6 +1905,7 @@ about_button.pack(
 
 about_button.config(text="About")
 style_button(about_button, "#475569", "#334155")
+about_button.pack_forget()
 
 support_button = tk.Button(
 
@@ -1847,6 +1928,7 @@ support_button.pack(
 
 support_button.config(text="Support")
 style_button(support_button, "#0f766e", "#115e59")
+support_button.pack_forget()
 
 update_button = tk.Button(
 
@@ -1869,12 +1951,13 @@ update_button.pack(
 
 update_button.config(text="Update")
 style_button(update_button, "#7c3aed", "#6d28d9")
+update_button.pack_forget()
 
 # =========================
 # POST TYPE DROPDOWN
 # =========================
 post_type = ttk.Combobox(
-    left_frame,
+    post_setup_section,
     values=[
         "Writeup Only",
         "Image + Caption"
@@ -1886,8 +1969,9 @@ post_type = ttk.Combobox(
 post_type.set("Image + Caption")
 
 post_type.pack(
-    padx=20,
-    pady=10
+    fill="x",
+    padx=14,
+    pady=(0, 10)
 )
 
 # =========================
@@ -2057,13 +2141,13 @@ def open_caption_generator():
 
 
 writeup_header_frame = tk.Frame(
-    left_frame,
+    post_setup_section,
     bg=SURFACE
 )
 
 writeup_header_frame.pack(
     fill="x",
-    padx=20,
+    padx=14,
     pady=(20, 0)
 )
 
@@ -2101,12 +2185,13 @@ writeup_text = tk.Text(
 )
 
 writeup_frame = tk.Frame(
-    left_frame,
+    post_setup_section,
     bg=SURFACE
 )
 
 writeup_frame.pack(
-    padx=20,
+    fill="x",
+    padx=14,
     pady=10
 )
 
@@ -2121,8 +2206,8 @@ writeup_scroll.pack(
 
 writeup_text = tk.Text(
     writeup_frame,
-    height=7,
-    width=45,
+    height=6,
+    width=38,
     font=("Arial", 11),
     wrap="word",
     yscrollcommand=writeup_scroll.set
@@ -2147,27 +2232,33 @@ writeup_text.insert(
 # SELECTED POSTER LABEL
 # =========================
 selected_poster_label = tk.Label(
-    left_frame,
+    post_setup_section,
     text="No poster selected",
     font=FONT_BUTTON,
     bg=SURFACE,
     fg=SUCCESS
 )
 
-selected_poster_label.pack(pady=10)
+selected_poster_label.pack(pady=(4, 12))
 
 # =========================
 # GROUP COUNT LABEL
 # =========================
+groups_section = create_sidebar_section(left_frame, "Groups")
+
 group_count_label = tk.Label(
-    left_frame,
+    groups_section,
     text="Total Groups: 0",
     font=FONT_BUTTON,
     bg=SURFACE,
     fg=PRIMARY
 )
 
-group_count_label.pack(pady=(5, 10))
+group_count_label.pack(
+    anchor="w",
+    padx=14,
+    pady=(0, 8)
+)
 
 
 
@@ -2175,7 +2266,7 @@ group_count_label.pack(pady=(5, 10))
 # GROUP LABEL
 # =========================
 group_label = tk.Label(
-    left_frame,
+    groups_section,
     text="Facebook Group Link",
     font=FONT_SECTION,
     bg=SURFACE,
@@ -2184,21 +2275,21 @@ group_label = tk.Label(
 
 group_label.pack(
     anchor="w",
-    padx=20,
-    pady=(10, 0)
+    padx=14,
+    pady=(0, 0)
 )
 
 # =========================
 # GROUP INPUT FRAME
 # =========================
 group_input_frame = tk.Frame(
-    left_frame,
+    groups_section,
     bg=SURFACE
 )
 
 group_input_frame.pack(
-    padx=20,
-    pady=10,
+    padx=14,
+    pady=(8, 12),
     fill="x"
 )
 
@@ -2207,7 +2298,7 @@ group_input_frame.pack(
 # =========================
 group_entry = tk.Entry(
     group_input_frame,
-    width=28,
+    width=20,
     font=("Arial", 11)
 )
 
@@ -2643,45 +2734,105 @@ manage_group_button.pack(
 style_button(manage_group_button, PRIMARY, PRIMARY_HOVER)
 
 # =========================
-# POSTING REPORTS BUTTON
+# TOOLS SECTION
 # =========================
+tools_section = create_sidebar_section(left_frame, "Tools")
+
+tools_row_primary = tk.Frame(
+    tools_section,
+    bg=SURFACE
+)
+
+tools_row_primary.pack(
+    fill="x",
+    padx=10,
+    pady=(0, 4)
+)
+
+tools_row_secondary = tk.Frame(
+    tools_section,
+    bg=SURFACE
+)
+
+tools_row_secondary.pack(
+    fill="x",
+    padx=10,
+    pady=(0, 12)
+)
+
 posting_reports_button = tk.Button(
-
-    group_input_frame,
-
+    tools_row_primary,
     text="Reports",
-
     command=open_posting_reports_window
 )
 
-posting_reports_button.pack(
-    side="left",
-    padx=(10, 0)
+pack_sidebar_button(posting_reports_button)
+style_button(posting_reports_button, "#0f766e", "#115e59")
+
+update_tool_button = tk.Button(
+    tools_row_primary,
+    text="Update",
+    command=lambda: check_updates_from_ui(False)
 )
 
-style_button(posting_reports_button, "#0f766e", "#115e59")
+pack_sidebar_button(update_tool_button)
+style_button(update_tool_button, "#7c3aed", "#6d28d9")
+
+support_tool_button = tk.Button(
+    tools_row_secondary,
+    text="Support",
+    command=open_support_report
+)
+
+pack_sidebar_button(support_tool_button)
+style_button(support_tool_button, "#0f766e", "#115e59")
+
+settings_tool_button = tk.Button(
+    tools_row_secondary,
+    text="Settings",
+    command=open_settings_window
+)
+
+pack_sidebar_button(settings_tool_button)
+style_button(settings_tool_button, INK, "#263244")
+
+about_tool_button = tk.Button(
+    tools_section,
+    text="About",
+    command=show_about
+)
+
+about_tool_button.pack(
+    fill="x",
+    padx=14,
+    pady=(0, 12)
+)
+
+style_button(about_tool_button, "#475569", "#334155")
 
 # =========================
 # LOG PANEL
 # =========================
+logs_section = create_sidebar_section(left_frame, "Live Logs")
+
 log_label = tk.Label(
-    left_frame,
-    text="Live Logs",
-    font=FONT_SECTION,
+    logs_section,
+    text="Recent activity",
+    font=FONT_BODY,
     bg=SURFACE,
-    fg=TEXT
+    fg=MUTED
 )
 
 log_label.pack(
     anchor="w",
-    padx=20,
-    pady=(20, 0)
+    padx=14,
+    pady=(0, 8)
 )
 
 log_box = tk.Text(
-    left_frame,
-    height=14,
-    width=45,
+    logs_section,
+    height=8,
+    width=42,
     bg=LOG_BG,
     fg=LOG_FG,
     font=FONT_MONO,
@@ -2692,8 +2843,9 @@ log_box = tk.Text(
 )
 
 log_box.pack(
-    padx=20,
-    pady=10
+    fill="x",
+    padx=14,
+    pady=(0, 14)
 )
 
 # =========================
@@ -3148,15 +3300,7 @@ poster_button_frame.pack(
     fill="x"
 )
 
-posting_button_frame = tk.Frame(
-    poster_button_frame,
-    bg=SURFACE
-)
-
-posting_button_frame.pack(
-    side="left",
-    padx=20
-)
+posting_button_frame = campaign_actions_frame
 
 # START BUTTON
 start_button = tk.Button(
@@ -3173,7 +3317,10 @@ start_button = tk.Button(
 
 start_button.pack(
     side="left",
-    padx=10
+    fill="x",
+    expand=True,
+    padx=4,
+    pady=4
 )
 
 style_button(start_button, PRIMARY, PRIMARY_HOVER)
@@ -3193,18 +3340,13 @@ stop_button = tk.Button(
 
 stop_button.pack(
     side="left",
-    padx=10
+    fill="x",
+    expand=True,
+    padx=4,
+    pady=4
 )
 
 style_button(stop_button, DANGER, DANGER_HOVER)
-
-spacer = tk.Frame(
-    poster_button_frame,
-    bg=SURFACE,
-    width=150
-)
-
-spacer.pack(side="left")
 
 gallery_button_frame = tk.Frame(
     poster_button_frame,
@@ -3212,7 +3354,8 @@ gallery_button_frame = tk.Frame(
 )
 
 gallery_button_frame.pack(
-    side="left"
+    side="right",
+    padx=20
 )
 
 # Upload Button
