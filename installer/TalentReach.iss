@@ -1,5 +1,5 @@
 #define MyAppName "Talent Reach"
-#define MyAppVersion "1.2.1"
+#define MyAppVersion "1.2.2"
 #define MyAppPublisher "Parth Solanki"
 #define MyAppExeName "Talent Reach.exe"
 

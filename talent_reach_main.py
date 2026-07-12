@@ -1094,7 +1094,7 @@ def save_settings(
     popup_wait,
     group_wait,
     support_report_url="",
-    update_github_repo="parthsol6353/Talent-Reach"
+    update_github_repo="parthsol6353/Talent-Reach-Downloads"
 
 ):
 
@@ -1331,7 +1331,7 @@ def open_settings_window():
     style_entry(update_repo_entry)
     update_repo_entry.insert(
         0,
-        settings.get("UPDATE_GITHUB_REPO", "parthsol6353/Talent-Reach")
+        settings.get("UPDATE_GITHUB_REPO", "parthsol6353/Talent-Reach-Downloads")
     )
 
     # =========================
@@ -1375,7 +1375,7 @@ def open_settings_window():
 
                 support_url_entry.get().strip(),
 
-                update_repo_entry.get().strip() or "parthsol6353/Talent-Reach"
+                update_repo_entry.get().strip() or "parthsol6353/Talent-Reach-Downloads"
 
             )
 

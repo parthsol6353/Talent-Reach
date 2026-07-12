@@ -6,6 +6,8 @@ import urllib.request
 from app_paths import updates_dir
 from version import APP_VERSION, GITHUB_REPO
 
+OLD_PRIVATE_REPO = "parthsol6353/Talent-Reach"
+
 
 def get_update_repo():
     env_repo = os.environ.get("TALENT_REACH_UPDATE_REPO", "").strip()
@@ -16,9 +18,14 @@ def get_update_repo():
     try:
         import settings
 
-        return str(
+        repo = str(
             getattr(settings, "UPDATE_GITHUB_REPO", GITHUB_REPO)
         ).strip().strip('"').strip("'") or GITHUB_REPO
+
+        if repo == OLD_PRIVATE_REPO:
+            return GITHUB_REPO
+
+        return repo
 
     except Exception:
         return GITHUB_REPO
