@@ -435,6 +435,58 @@ def save_campaign_report(report):
     return path
 
 
+def build_campaign_report_message(report, report_path=None, live=False):
+    duration_seconds = int(time.time() - report["started_timestamp"])
+    minutes = duration_seconds // 60
+    seconds = duration_seconds % 60
+    completed = report["posted"] + report["failed"]
+    success_percentage = round(
+        (report["posted"] / completed) * 100,
+        2
+    ) if completed else 0
+    status = "Stopping" if live else ("Stopped" if report["stopped"] else "Completed")
+    pending = max(
+        report["total_groups"] - report["attempted"] - report["skipped"],
+        0
+    )
+
+    message = (
+        f"Status: {status}\n"
+        f"Total Groups: {report['total_groups']}\n"
+        f"Attempted/Open Groups: {report['attempted']}\n"
+        f"Total Posted: {report['posted']}\n"
+        f"Failed: {report['failed']}\n"
+        f"Skipped: {report['skipped']}\n"
+        f"Remaining: {pending}\n"
+        f"Success: {success_percentage}%\n"
+        f"Time Taken: {minutes}m {seconds}s"
+    )
+
+    if report_path:
+        message += f"\n\nSaved Report: {report_path}"
+
+    return message
+
+
+def show_current_campaign_report():
+    if not current_campaign_report:
+        messagebox.showinfo(
+            "Posting Report",
+            "No active posting report is available yet."
+        )
+        return
+
+    current_campaign_report["stopped"] = True
+
+    messagebox.showinfo(
+        "Posting Report",
+        build_campaign_report_message(
+            current_campaign_report,
+            live=True
+        )
+    )
+
+
 def finish_campaign_report():
     global current_campaign_report
 
@@ -453,20 +505,9 @@ def finish_campaign_report():
     report["report_path"] = report_path
     current_campaign_report = None
 
-    minutes = report["duration_seconds"] // 60
-    seconds = report["duration_seconds"] % 60
-    status = "Stopped" if report["stopped"] else "Completed"
-
-    message = (
-        f"Status: {status}\n"
-        f"Total Groups: {report['total_groups']}\n"
-        f"Attempted: {report['attempted']}\n"
-        f"Posted: {report['posted']}\n"
-        f"Failed: {report['failed']}\n"
-        f"Skipped: {report['skipped']}\n"
-        f"Success: {report['success_percentage']}%\n"
-        f"Time Taken: {minutes}m {seconds}s\n\n"
-        f"Saved Report: {report_path}"
+    message = build_campaign_report_message(
+        report,
+        report_path=report_path
     )
 
     messagebox.showinfo(
@@ -2496,6 +2537,16 @@ def stop_posting():
     posting_running = False
 
     stop_facebook_posting()
+
+    if current_campaign_report:
+        current_campaign_report["stopped"] = True
+        log_message(
+            f"Posting summary so far: total={current_campaign_report['total_groups']}, "
+            f"posted={current_campaign_report['posted']}, "
+            f"failed={current_campaign_report['failed']}, "
+            f"skipped={current_campaign_report['skipped']}"
+        )
+        show_current_campaign_report()
 
     log_message(
         "Stop requested by user."
