@@ -85,7 +85,7 @@ def _format_exception(error):
     )
 
 
-def create_error_report(error=None, context="General", extra_details=None, submit=True):
+def create_error_report(error=None, context="General", extra_details=None):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     exception_text = _format_exception(error)
     extra_details = extra_details or {}
@@ -135,12 +135,8 @@ def create_error_report(error=None, context="General", extra_details=None, submi
         "text": report_text
     }
 
-    if submit:
-        submission = submit_error_report(report)
-        report["submitted"] = submission["submitted"]
-        report["submission_message"] = submission["message"]
-    else:
-        report["submitted"] = False
-        report["submission_message"] = "Not sent automatically."
+    submission = submit_error_report(report)
+    report["submitted"] = submission["submitted"]
+    report["submission_message"] = submission["message"]
 
     return report
