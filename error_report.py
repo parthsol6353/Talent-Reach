@@ -1,12 +1,75 @@
 import hashlib
+import json
 import os
 import platform
 import socket
 import traceback
+import urllib.request
 from datetime import datetime
 
-from app_paths import logs_dir
+from app_paths import ensure_user_data, logs_dir
 from version import APP_VERSION
+
+ensure_user_data()
+
+
+def get_support_report_webhook_url():
+    env_url = os.environ.get("TALENT_REACH_REPORT_URL", "").strip()
+
+    if env_url:
+        return env_url
+
+    try:
+        import settings
+
+        return str(
+            getattr(settings, "SUPPORT_REPORT_WEBHOOK_URL", "")
+        ).strip().strip('"').strip("'")
+
+    except Exception:
+        return ""
+
+
+def submit_error_report(report):
+    webhook_url = get_support_report_webhook_url()
+
+    if not webhook_url:
+        return {
+            "submitted": False,
+            "message": "Google Sheets report URL is not configured."
+        }
+
+    payload = {
+        "error_code": report.get("code", ""),
+        "app_version": APP_VERSION,
+        "report_path": report.get("path", ""),
+        "report_text": report.get("text", "")
+    }
+
+    request = urllib.request.Request(
+        webhook_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "Talent-Reach-Support"
+        },
+        method="POST"
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            response_text = response.read().decode("utf-8", errors="replace")
+
+        return {
+            "submitted": True,
+            "message": response_text or "Report submitted."
+        }
+
+    except Exception as e:
+        return {
+            "submitted": False,
+            "message": str(e)
+        }
 
 
 def _format_exception(error):
@@ -66,8 +129,14 @@ def create_error_report(error=None, context="General", extra_details=None):
     with open(report_path, "w", encoding="utf-8") as file:
         file.write(report_text)
 
-    return {
+    report = {
         "code": error_code,
         "path": report_path,
         "text": report_text
     }
+
+    submission = submit_error_report(report)
+    report["submitted"] = submission["submitted"]
+    report["submission_message"] = submission["message"]
+
+    return report

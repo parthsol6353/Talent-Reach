@@ -55,6 +55,9 @@ KEEP_TABS_OPEN = True
 ENABLE_RANDOM_DELAYS = False
 RANDOM_DELAY_MIN = 2
 RANDOM_DELAY_MAX = 5
+
+SUPPORT_REPORT_WEBHOOK_URL = ""
+UPDATE_GITHUB_REPO = "parthsol6353/Talent-Reach"
 """
 
 
@@ -70,10 +73,15 @@ def logs_dir():
     return os.path.join(USER_DATA_DIR, "logs")
 
 
+def updates_dir():
+    return os.path.join(USER_DATA_DIR, "updates")
+
+
 def ensure_user_data():
     os.makedirs(USER_DATA_DIR, exist_ok=True)
     os.makedirs(posters_dir(), exist_ok=True)
     os.makedirs(logs_dir(), exist_ok=True)
+    os.makedirs(updates_dir(), exist_ok=True)
 
     for filename in [
         "groups.txt",

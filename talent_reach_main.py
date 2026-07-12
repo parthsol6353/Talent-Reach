@@ -12,6 +12,7 @@ import subprocess
 import threading
 import time
 import shutil
+from datetime import datetime
 
 from fb_engine import (
     start_facebook_posting,
@@ -22,9 +23,11 @@ from app_paths import (
     USER_DATA_DIR,
     data_file,
     ensure_user_data,
+    logs_dir,
     posters_dir
 )
 from error_report import create_error_report
+from update_manager import check_for_update, download_update_installer
 from version import APP_VERSION
 
 ensure_user_data()
@@ -149,6 +152,7 @@ def show_saved_error_report(title, error, report):
         f"{error}\n\n"
         f"Error Code: {report['code']}\n"
         f"Saved Report: {report['path']}\n\n"
+        f"Google Sheets: {report.get('submission_message', 'Not submitted')}\n\n"
         "The report has been copied. Please send this code/report to support."
     )
 
@@ -173,8 +177,126 @@ def open_support_report():
         "Support Report",
         f"Support Code: {report['code']}\n"
         f"Saved Report: {report['path']}\n\n"
+        f"Google Sheets: {report.get('submission_message', 'Not submitted')}\n\n"
         "The support report has been copied. Send it to support with your issue details."
     )
+
+
+def safe_log(message):
+    if "log_message" in globals():
+        root.after(
+            0,
+            lambda: log_message(message)
+        )
+    else:
+        print(message)
+
+
+def ask_to_download_update(update_info):
+    notes = update_info.get("release_notes", "").strip()
+
+    if len(notes) > 500:
+        notes = notes[:500].rstrip() + "..."
+
+    message = (
+        f"Current version: {update_info['current_version']}\n"
+        f"Latest version: {update_info['latest_version']}\n\n"
+        "A new Talent Reach update is available.\n\n"
+    )
+
+    if notes:
+        message += f"Release notes:\n{notes}\n\n"
+
+    message += "Do you want to download and run the installer now?"
+
+    if messagebox.askyesno("Update Available", message):
+        download_update_from_ui(update_info)
+
+
+def download_update_from_ui(update_info):
+    def worker():
+        try:
+            safe_log("Downloading update installer...")
+
+            def progress(downloaded, total_size):
+                percent = int((downloaded / total_size) * 100)
+                safe_log(f"Update download progress: {percent}%")
+
+            installer_path = download_update_installer(
+                update_info,
+                progress
+            )
+
+            safe_log(f"Update downloaded: {installer_path}")
+
+            root.after(
+                0,
+                lambda: messagebox.showinfo(
+                    "Update Downloaded",
+                    "The update installer has been downloaded and will open now. "
+                    "Close Talent Reach before completing the installer."
+                )
+            )
+
+            os.startfile(installer_path)
+
+        except Exception as e:
+            root.after(
+                0,
+                lambda: show_error_report(
+                    "Update Download Error",
+                    e,
+                    "Downloading update installer"
+                )
+            )
+
+    threading.Thread(
+        target=worker,
+        daemon=True
+    ).start()
+
+
+def check_updates_from_ui(silent=False):
+    def worker():
+        try:
+            safe_log("Checking for updates...")
+            update_info = check_for_update()
+
+            if update_info["is_newer"]:
+                root.after(
+                    0,
+                    lambda: ask_to_download_update(update_info)
+                )
+                return
+
+            safe_log("Talent Reach is up to date.")
+
+            if not silent:
+                root.after(
+                    0,
+                    lambda: messagebox.showinfo(
+                        "No Update Available",
+                        f"Talent Reach is up to date.\nCurrent version: {APP_VERSION}"
+                    )
+                )
+
+        except Exception as e:
+            safe_log(f"Update check failed: {e}")
+
+            if not silent:
+                root.after(
+                    0,
+                    lambda: show_error_report(
+                        "Update Check Error",
+                        e,
+                        "Checking GitHub release updates"
+                    )
+                )
+
+    threading.Thread(
+        target=worker,
+        daemon=True
+    ).start()
 
 
 def style_textbox(textbox, bg=SURFACE_ALT, fg=TEXT):
@@ -203,6 +325,7 @@ selected_poster = None
 selected_frame = None
 preview_photo = None
 posting_running = False
+current_campaign_report = None
 
 poster_images = []
 
@@ -219,6 +342,137 @@ Immediate joining
 DM or WhatsApp: 6354152448
 
 #AhmedabadJobs #HiringNow"""
+
+
+def count_groups_for_report():
+    if not os.path.exists(GROUPS_FILE):
+        return 0
+
+    with open(GROUPS_FILE, "r") as file:
+        return len(
+            [
+                line.strip()
+                for line in file.readlines()
+                if line.strip()
+            ]
+        )
+
+
+def start_campaign_report(post_type_name, caption_text, poster_path):
+    global current_campaign_report
+
+    current_campaign_report = {
+        "post_type": post_type_name,
+        "poster": poster_path or "",
+        "caption_length": len(caption_text or ""),
+        "total_groups": count_groups_for_report(),
+        "attempted": 0,
+        "posted": 0,
+        "failed": 0,
+        "skipped": 0,
+        "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "started_timestamp": time.time(),
+        "stopped": False,
+        "current_group": "",
+        "posted_groups": [],
+        "failed_groups": [],
+        "skipped_groups": []
+    }
+
+
+def record_campaign_log(message):
+    if not current_campaign_report:
+        return
+
+    text = str(message)
+    lower_text = text.lower()
+
+    if lower_text.startswith("opening group:"):
+        group = text.split(":", 1)[1].strip()
+        current_campaign_report["current_group"] = group
+        current_campaign_report["attempted"] += 1
+        return
+
+    if lower_text.startswith("skipped due to cooldown:"):
+        group = text.split(":", 1)[1].strip()
+        current_campaign_report["skipped"] += 1
+        current_campaign_report["skipped_groups"].append(group)
+        return
+
+    failure_markers = [
+        "create post not found",
+        "post button not found",
+        "image upload input not found",
+        "error:"
+    ]
+
+    if any(marker in lower_text for marker in failure_markers):
+        current_campaign_report["failed"] += 1
+        group = current_campaign_report.get("current_group") or text
+        current_campaign_report["failed_groups"].append(group)
+        return
+
+    if "post uploaded" in lower_text:
+        current_campaign_report["posted"] += 1
+        group = current_campaign_report.get("current_group")
+
+        if group:
+            current_campaign_report["posted_groups"].append(group)
+        return
+
+    if "automation stopped" in lower_text or "stop requested" in lower_text:
+        current_campaign_report["stopped"] = True
+
+
+def save_campaign_report(report):
+    os.makedirs(logs_dir(), exist_ok=True)
+    filename = f"posting_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    path = os.path.join(logs_dir(), filename)
+
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(report, file, indent=4)
+
+    return path
+
+
+def finish_campaign_report():
+    global current_campaign_report
+
+    if not current_campaign_report:
+        return
+
+    report = current_campaign_report
+    report["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    report["duration_seconds"] = int(time.time() - report["started_timestamp"])
+    completed = report["posted"] + report["failed"]
+    report["success_percentage"] = round(
+        (report["posted"] / completed) * 100,
+        2
+    ) if completed else 0
+    report_path = save_campaign_report(report)
+    report["report_path"] = report_path
+    current_campaign_report = None
+
+    minutes = report["duration_seconds"] // 60
+    seconds = report["duration_seconds"] % 60
+    status = "Stopped" if report["stopped"] else "Completed"
+
+    message = (
+        f"Status: {status}\n"
+        f"Total Groups: {report['total_groups']}\n"
+        f"Attempted: {report['attempted']}\n"
+        f"Posted: {report['posted']}\n"
+        f"Failed: {report['failed']}\n"
+        f"Skipped: {report['skipped']}\n"
+        f"Success: {report['success_percentage']}%\n"
+        f"Time Taken: {minutes}m {seconds}s\n\n"
+        f"Saved Report: {report_path}"
+    )
+
+    messagebox.showinfo(
+        "Posting Report",
+        message
+    )
 
 
 def load_app_state():
@@ -773,7 +1027,7 @@ def load_settings():
 
         if "=" in line and not line.strip().startswith("#"):
 
-            parts = line.split("=")
+            parts = line.split("=", 1)
 
             if len(parts) >= 2:
 
@@ -781,7 +1035,7 @@ def load_settings():
 
                 value = parts[1].strip()
 
-                settings[key] = value
+                settings[key] = value.strip().strip('"').strip("'")
 
     return settings
 
@@ -797,7 +1051,9 @@ def save_settings(
     post_wait,
     image_wait,
     popup_wait,
-    group_wait
+    group_wait,
+    support_report_url="",
+    update_github_repo="parthsol6353/Talent-Reach"
 
 ):
 
@@ -848,6 +1104,9 @@ ENABLE_RANDOM_DELAYS = False
 RANDOM_DELAY_MIN = 2
 
 RANDOM_DELAY_MAX = 5
+
+SUPPORT_REPORT_WEBHOOK_URL = {support_report_url!r}
+UPDATE_GITHUB_REPO = {update_github_repo!r}
 '''
 
     with open(SETTINGS_FILE, "w") as file:
@@ -865,7 +1124,7 @@ def open_settings_window():
 
     settings_window.title("Automation Settings")
 
-    settings_window.geometry("500x650")
+    settings_window.geometry("540x740")
 
     settings_window.configure(bg=APP_BG)
 
@@ -962,6 +1221,78 @@ def open_settings_window():
 
         entries[key] = entry
 
+    url_row = tk.Frame(
+        form_frame,
+        bg=APP_BG
+    )
+
+    url_row.pack(
+        fill="x",
+        pady=10,
+        padx=20
+    )
+
+    url_label = tk.Label(
+        url_row,
+        text="Google Sheets Report URL",
+        width=25,
+        anchor="w",
+        font=FONT_BODY,
+        bg=APP_BG,
+        fg=MUTED
+    )
+
+    url_label.pack(side="left")
+
+    support_url_entry = tk.Entry(
+        url_row,
+        width=28,
+        font=FONT_BODY
+    )
+
+    support_url_entry.pack(side="left")
+    style_entry(support_url_entry)
+    support_url_entry.insert(
+        0,
+        settings.get("SUPPORT_REPORT_WEBHOOK_URL", "")
+    )
+
+    update_repo_row = tk.Frame(
+        form_frame,
+        bg=APP_BG
+    )
+
+    update_repo_row.pack(
+        fill="x",
+        pady=10,
+        padx=20
+    )
+
+    update_repo_label = tk.Label(
+        update_repo_row,
+        text="Update GitHub Repo",
+        width=25,
+        anchor="w",
+        font=FONT_BODY,
+        bg=APP_BG,
+        fg=MUTED
+    )
+
+    update_repo_label.pack(side="left")
+
+    update_repo_entry = tk.Entry(
+        update_repo_row,
+        width=28,
+        font=FONT_BODY
+    )
+
+    update_repo_entry.pack(side="left")
+    style_entry(update_repo_entry)
+    update_repo_entry.insert(
+        0,
+        settings.get("UPDATE_GITHUB_REPO", "parthsol6353/Talent-Reach")
+    )
+
     # =========================
     # SAVE BUTTON
     # =========================
@@ -999,7 +1330,11 @@ def open_settings_window():
 
                 numeric_settings["POPUP_WAIT"],
 
-                numeric_settings["GROUP_LOAD_WAIT"]
+                numeric_settings["GROUP_LOAD_WAIT"],
+
+                support_url_entry.get().strip(),
+
+                update_repo_entry.get().strip() or "parthsol6353/Talent-Reach"
 
             )
 
@@ -1205,6 +1540,28 @@ support_button.pack(
 
 support_button.config(text="Support")
 style_button(support_button, "#0f766e", "#115e59")
+
+update_button = tk.Button(
+
+    post_type_row,
+
+    text="UPDATE",
+
+    bg="#555555",
+    fg="white",
+
+    font=("Arial", 9, "bold"),
+
+    command=lambda: check_updates_from_ui(False)
+)
+
+update_button.pack(
+    side="right",
+    padx=(0, 5)
+)
+
+update_button.config(text="Update")
+style_button(update_button, "#7c3aed", "#6d28d9")
 
 # =========================
 # POST TYPE DROPDOWN
@@ -2019,6 +2376,7 @@ log_box.pack(
 def log_message(message):
 
     current_time = time.strftime("%H:%M:%S")
+    record_campaign_log(message)
 
     log_box.insert(
         tk.END,
@@ -2060,6 +2418,11 @@ def start_posting():
             return
 
     posting_running = True
+    start_campaign_report(
+        selected_post_type,
+        caption_text,
+        selected_poster
+    )
 
     log_message(
         f"Selected Mode: {selected_post_type}"
@@ -2110,6 +2473,10 @@ def start_posting():
         finally:
 
             posting_running = False
+            root.after(
+                0,
+                finish_campaign_report
+            )
 
     threading.Thread(
 
@@ -2725,6 +3092,11 @@ clean_duplicate_groups()
 update_group_count()
 
 auto_refresh_group_count()
+
+root.after(
+    2500,
+    lambda: check_updates_from_ui(True)
+)
 
 # =========================
 # RUN GUI
